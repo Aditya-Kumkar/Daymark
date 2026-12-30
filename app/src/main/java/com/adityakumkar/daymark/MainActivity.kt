@@ -528,6 +528,7 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EventEditor(
     initial: CalendarEvent?,
