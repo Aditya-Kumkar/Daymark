@@ -278,8 +278,9 @@ private fun Timeline(
     val horizontal = rememberScrollState()
     val today = LocalDate.now()
     val labelWidth = 48.dp
-    val dayWidth = 98.dp
     val totalHeight = HourHeight * (EndHour - StartHour)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val dayWidth = if (view == CalendarView.DAY) (maxWidth - labelWidth) else 98.dp
     val density = LocalDensity.current
     LaunchedEffect(dates, today, maxHeight) {
         if (today in dates) {
@@ -293,9 +294,6 @@ private fun Timeline(
             vertical.scrollTo((target - viewport / 3).coerceAtLeast(0))
         }
     }
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val dayWidth = if (view == CalendarView.DAY) (maxWidth - labelWidth) else 98.dp
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
             Spacer(Modifier.width(labelWidth))
