@@ -43,6 +43,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
@@ -184,11 +185,16 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     anchor = if (calendarView == CalendarView.MONTH) anchor.plusMonths(direction.toLong()) else anchor.plusDays(direction * step)
                 }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true })
             }
+            // A quiet bottom fade keeps timeline labels from visually running into the floating controls.
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(116.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.72f), Ink)))
+            )
             ViewSwitcher(
                 selected = calendarView,
                 onSelect = { calendarView = it },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(bottom = 22.dp)
+                    .padding(bottom = 26.dp)
             )
             FloatingActionButton(
                 onClick = { editing = null; showEditor = true },
@@ -454,7 +460,7 @@ private fun Timeline(
     }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 7.dp)) {
                 Spacer(Modifier.width(labelWidth))
                 Row(Modifier.horizontalScroll(horizontal), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     val stripDates = if (view == CalendarView.DAY) (-3L..3L).map { dates.first().plusDays(it) } else dates
@@ -493,7 +499,7 @@ private fun Timeline(
                 val progress = ((now.toSecondOfDay() - startSeconds).toFloat() /
                     (endSeconds - startSeconds).toFloat()).coerceIn(0f, 1f)
                 Box(
-                    Modifier.fillMaxWidth().padding(start = labelWidth, top = 1.dp)
+                    Modifier.fillMaxWidth().padding(top = 1.dp)
                         .height(1.5.dp).clip(CircleShape)
                         .background(Color(0xFF2A201A))
                 ) {
@@ -505,7 +511,7 @@ private fun Timeline(
             }
         }
         NextUpStrip(events, now, onClick = onNextUpClick)
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxSize().graphicsLayer { translationX = dragOffset }
             .pointerInput(view, dates) {
                 var totalDrag = 0f
@@ -548,7 +554,7 @@ private fun Timeline(
                     Box(Modifier.height(HourHeight), contentAlignment = Alignment.TopStart) {
                         Text(
                             String.format(Locale.getDefault(), "%02d:00", StartHour + index),
-                            color = TextMuted,
+                            color = TextMuted.copy(alpha = 0.60f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.offset(y = (-8).dp)
@@ -762,7 +768,7 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
                 top = if (compact || shortEvent) 3.dp else 4.dp,
                 bottom = if (compact || shortEvent) 3.dp else 4.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
             horizontalAlignment = Alignment.Start
         ) {
             if (compact) {
@@ -794,7 +800,7 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(event.title, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f))
