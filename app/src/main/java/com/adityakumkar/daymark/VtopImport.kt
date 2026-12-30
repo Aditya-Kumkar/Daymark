@@ -23,68 +23,117 @@ private val ImportSage = Color(0xFF789078)
 
 private data class SlotMeeting(val day: Int, val start: String, val end: String)
 
-private fun meetingsForSlot(slot: String): List<SlotMeeting> {
-    val theory = mapOf(
-        "A1" to listOf(1 to ("08:00" to "08:50"), 3 to ("09:00" to "09:50")),
-        "A2" to listOf(1 to ("14:00" to "14:50"), 3 to ("15:00" to "15:50")),
-        "B1" to listOf(2 to ("08:00" to "08:50"), 4 to ("09:00" to "09:50")),
-        "B2" to listOf(2 to ("14:00" to "14:50"), 4 to ("15:00" to "15:50")),
-        "C1" to listOf(3 to ("08:00" to "08:50"), 5 to ("09:00" to "09:50")),
-        "C2" to listOf(3 to ("14:00" to "14:50"), 5 to ("15:00" to "15:50")),
-        "D1" to listOf(1 to ("10:00" to "10:50"), 4 to ("08:00" to "08:50")),
-        "D2" to listOf(1 to ("16:00" to "16:50"), 4 to ("14:00" to "14:50")),
-        "E1" to listOf(2 to ("10:00" to "10:50"), 5 to ("08:00" to "08:50")),
-        "E2" to listOf(2 to ("16:00" to "16:50"), 5 to ("14:00" to "14:50")),
-        "F1" to listOf(1 to ("09:00" to "09:50"), 3 to ("10:00" to "10:50")),
-        "F2" to listOf(1 to ("15:00" to "15:50"), 3 to ("16:00" to "16:50")),
-        "G1" to listOf(2 to ("09:00" to "09:50"), 4 to ("10:00" to "10:50")),
-        "G2" to listOf(2 to ("15:00" to "15:50"), 4 to ("16:00" to "16:50")),
-        "TA1" to listOf(5 to ("10:00" to "10:50")), "TA2" to listOf(5 to ("16:00" to "16:50")),
-        "TAA1" to listOf(2 to ("12:00" to "12:50")), "TAA2" to listOf(2 to ("18:00" to "18:50")),
-        "TB1" to listOf(1 to ("11:00" to "11:50")), "TB2" to listOf(1 to ("17:00" to "17:50")),
-        "TBB2" to listOf(3 to ("18:00" to "18:50")),
-        "TC1" to listOf(2 to ("11:00" to "11:50")), "TC2" to listOf(2 to ("17:00" to "17:50")),
-        "TCC1" to listOf(4 to ("12:00" to "12:50")), "TCC2" to listOf(4 to ("18:00" to "18:50")),
-        "TD1" to listOf(5 to ("12:00" to "12:50")), "TD2" to listOf(3 to ("17:00" to "17:50")),
-        "TDD2" to listOf(5 to ("18:00" to "18:50")),
-        "TE1" to listOf(4 to ("11:00" to "11:50")), "TE2" to listOf(4 to ("17:00" to "17:50")),
-        "TF1" to listOf(5 to ("11:00" to "11:50")), "TF2" to listOf(5 to ("17:00" to "17:50")),
-        "TG1" to listOf(1 to ("12:00" to "12:50")), "TG2" to listOf(1 to ("18:00" to "18:50")),
-        "V1" to listOf(3 to ("11:00" to "11:50")), "V2" to listOf(3 to ("12:00" to "12:50")),
-        "V3" to listOf(1 to ("19:01" to "19:50")), "V4" to listOf(2 to ("19:01" to "19:50")),
-        "V5" to listOf(3 to ("19:01" to "19:50")), "V6" to listOf(4 to ("19:01" to "19:50")),
-        "V7" to listOf(5 to ("19:01" to "19:50"))
+private fun theory(day: Int, time: String) = SlotMeeting(day, time, when (time) {
+    "19:01" -> "19:50"
+    else -> LocalTime.parse(time).plusMinutes(50).toString().take(5)
+})
+
+private fun lab(day: Int, start: String, end: String) = SlotMeeting(day, start, end)
+
+private val slotSchedule: Map<String, List<SlotMeeting>> = buildMap {
+    // Theory slots: the official VIT weekly slot template supplied by the user.
+    put("A1", listOf(theory(1,"08:00"), theory(3,"09:00")))
+    put("A2", listOf(theory(1,"14:00"), theory(3,"15:00")))
+    put("B1", listOf(theory(2,"08:00"), theory(4,"09:00")))
+    put("B2", listOf(theory(2,"14:00"), theory(4,"15:00")))
+    put("C1", listOf(theory(3,"08:00"), theory(5,"09:00")))
+    put("C2", listOf(theory(3,"14:00"), theory(5,"15:00")))
+    put("D1", listOf(theory(1,"10:00"), theory(4,"08:00")))
+    put("D2", listOf(theory(1,"16:00"), theory(4,"14:00")))
+    put("E1", listOf(theory(2,"10:00"), theory(5,"08:00")))
+    put("E2", listOf(theory(2,"16:00"), theory(5,"14:00")))
+    put("F1", listOf(theory(1,"09:00"), theory(3,"10:00")))
+    put("F2", listOf(theory(1,"15:00"), theory(3,"16:00")))
+    put("G1", listOf(theory(2,"09:00"), theory(4,"10:00")))
+    put("G2", listOf(theory(2,"15:00"), theory(4,"16:00")))
+    put("TA1", listOf(theory(5,"10:00"))); put("TA2", listOf(theory(5,"16:00")))
+    put("TAA1", listOf(theory(2,"12:00"))); put("TAA2", listOf(theory(2,"18:00")))
+    put("TB1", listOf(theory(1,"11:00"))); put("TB2", listOf(theory(1,"17:00")))
+    put("TBB2", listOf(theory(3,"18:00")))
+    put("TC1", listOf(theory(2,"11:00"))); put("TC2", listOf(theory(2,"17:00")))
+    put("TCC1", listOf(theory(4,"12:00"))); put("TCC2", listOf(theory(4,"18:00")))
+    put("TD1", listOf(theory(5,"12:00"))); put("TD2", listOf(theory(3,"17:00")))
+    put("TDD2", listOf(theory(5,"18:00")))
+    put("TE1", listOf(theory(4,"11:00"))); put("TE2", listOf(theory(4,"17:00")))
+    put("TF1", listOf(theory(5,"11:00"))); put("TF2", listOf(theory(5,"17:00")))
+    put("TG1", listOf(theory(1,"12:00"))); put("TG2", listOf(theory(1,"18:00")))
+    put("V1", listOf(theory(3,"11:00"))); put("V2", listOf(theory(3,"12:00")))
+    (3..7).forEach { n -> put("V$n", listOf(theory(n - 2,"19:01"))) }
+
+    // Lab slots are 50-minute sessions with the exact gaps shown in the supplied template.
+    val labTimes = listOf(
+        "08:00" to "08:50", "08:51" to "09:40", "09:51" to "10:40",
+        "10:41" to "11:30", "11:40" to "12:30", "12:31" to "13:20",
+        "14:00" to "14:50", "14:51" to "15:40", "15:51" to "16:40",
+        "16:41" to "17:30", "17:40" to "18:30", "18:31" to "19:20"
     )
-    theory[slot]?.let { return it.map { pair -> SlotMeeting(pair.first, pair.second.first, pair.second.second) } }
-    val n = Regex("^L([0-9]{1,2})$").matchEntire(slot)?.groupValues?.get(1)?.toIntOrNull() ?: return emptyList()
-    if (n !in 1..60) return emptyList()
-    val index = (n - 1) / 2
-    val day = index / 6 + 1
-    val times = listOf("08:00" to "09:40", "09:51" to "11:30", "11:40" to "13:20", "14:00" to "15:40", "15:51" to "17:30", "17:40" to "19:20")
-    return listOf(SlotMeeting(day, times[index % 6].first, times[index % 6].second))
+    for (day in 1..5) {
+        for (index in 0..11) {
+            val number = if (index < 6) (day - 1) * 6 + index + 1 else 30 + (day - 1) * 6 + (index - 5)
+            val (start, end) = labTimes[index]
+            put("L$number", listOf(lab(day, start, end)))
+        }
+    }
+}
+
+private val slotRegex = Regex("\\b(?:TAA|TBB|TCC|TDD|TA|TB|TC|TD|TE|TF|TG|[A-G]|V|L)\\d{1,2}\\b", RegexOption.IGNORE_CASE)
+
+private fun cleanCell(value: String): String = value
+    .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), " ")
+    .replace(Regex("<[^>]*>"), " ")
+    .replace("&nbsp;", " ")
+    .replace("&#x20;", " ")
+    .replace(Regex("\\s+"), " ")
+    .trim()
+
+private data class ParsedCourse(val title: String, val slots: List<String>, val labCourse: Boolean)
+
+private fun parseMarkdownRow(line: String): ParsedCourse? {
+    if (!line.trimStart().startsWith("|")) return null
+    val cells = line.trim().trim('|').split("|")
+    if (cells.size < 8) return null
+    val courseCell = cleanCell(cells[2])
+    val match = Regex("([A-Z]{2,}\\d{3,}[A-Z]?)\\s*-\\s*(.*?)(?:\\s*\\(\\s*(Theory Only|Lab Only|Embedded Theory|Embedded Lab)\\s*\\))?$", RegexOption.IGNORE_CASE).find(courseCell) ?: return null
+    val title = match.groupValues[2].trim().ifBlank { match.groupValues[1] }
+    val kind = match.groupValues.getOrNull(3).orEmpty()
+    val slotCell = cleanCell(cells[7]).substringBefore("-").trim()
+    val slots = slotRegex.findAll(slotCell.uppercase()).map { it.value.uppercase() }.distinct().toList()
+    if (slots.isEmpty()) return null
+    return ParsedCourse(title, slots, kind.contains("Lab", true))
+}
+
+private fun parseTabRow(line: String): ParsedCourse? {
+    val cells = line.split('\\t').map { it.trim() }
+    if (cells.size < 8) return null
+    val courseCell = cells[2].replace(Regex("\\s+"), " ")
+    val match = Regex("([A-Z]{2,}\\d{3,}[A-Z]?)\\s*-\\s*(.*?)(?:\\s*\\(\\s*(Theory Only|Lab Only|Embedded Theory|Embedded Lab)\\s*\\))?$", RegexOption.IGNORE_CASE).find(courseCell) ?: return null
+    val slotCell = cells[7].substringBefore("-")
+    val slots = slotRegex.findAll(slotCell.uppercase()).map { it.value.uppercase() }.distinct().toList()
+    if (slots.isEmpty()) return null
+    return ParsedCourse(match.groupValues[2].trim().ifBlank { match.groupValues[1] }, slots, match.groupValues.getOrNull(3).orEmpty().contains("Lab", true))
 }
 
 private fun parseVtopClipboard(raw: String): List<CalendarEvent> {
-    val slotRegex = Regex("(?<![A-Z0-9])(?:TAA|TBB|TCC|TDD|TEE|TFF|TGG|TA|TB|TC|TD|TE|TF|TG|[A-G]|V|L)[0-9]{1,2}(?![A-Z0-9])", RegexOption.IGNORE_CASE)
-    val codeRegex = Regex("\\b[A-Z]{2,}[A-Z0-9]{2,}\\b")
+    val courses = raw.lines().mapNotNull { parseMarkdownRow(it) ?: parseTabRow(it) }
     val output = mutableListOf<CalendarEvent>()
     val seen = mutableSetOf<String>()
-    raw.lines().forEach { line ->
-        val slots = slotRegex.findAll(line.uppercase()).map { it.value }.distinct().filter { meetingsForSlot(it).isNotEmpty() }.toList()
-        if (slots.isEmpty()) return@forEach
-        val columns = line.split('\t').map { it.trim() }.filter { it.isNotBlank() }
-        val code = codeRegex.find(line.uppercase())?.value
-        val codeIndex = if (code == null) -1 else columns.indexOfFirst { it.uppercase().contains(code) }
-        val title = columns.getOrNull(codeIndex + 1)?.takeIf { codeIndex >= 0 && it.length > 2 && !slotRegex.containsMatchIn(it.uppercase()) } ?: code ?: "Imported class"
-        slots.forEach { slot -> meetingsForSlot(slot).forEach { meeting ->
-            val key = listOf(title, slot, meeting.day, meeting.start).joinToString("|")
-            if (seen.add(key)) output += CalendarEvent(
-                id = key.hashCode().toLong() xor System.nanoTime(),
-                title = if (title == "Imported class") "Imported class · $slot" else title,
-                date = LocalDate.now(), start = LocalTime.parse(meeting.start), end = LocalTime.parse(meeting.end),
-                color = Color(0xFF789078), recurringDays = setOf(meeting.day)
-            )
-        } }
+    courses.forEach { course ->
+        course.slots.forEach { slot ->
+            slotSchedule[slot].orEmpty().forEach { meeting ->
+                val key = "${course.title}|$slot|${meeting.day}|${meeting.start}"
+                if (seen.add(key)) {
+                    output += CalendarEvent(
+                        id = key.hashCode().toLong(),
+                        title = course.title,
+                        date = LocalDate.now().minusWeeks(1),
+                        start = LocalTime.parse(meeting.start),
+                        end = LocalTime.parse(meeting.end),
+                        color = if (course.labCourse || slot.startsWith("L")) ImportSage else ImportAccent,
+                        recurringDays = setOf(meeting.day)
+                    )
+                }
+            }
+        }
     }
     return output
 }
@@ -99,16 +148,16 @@ fun VtopImportDialog(onDismiss: () -> Unit, onImport: (List<CalendarEvent>) -> U
         title = { Column { Text("Import VTOP timetable", color = ImportPaper, fontFamily = FontFamily.Serif); Text("VIT Vellore · paste copied timetable text", color = ImportMuted, fontSize = 11.sp) } },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("In VTOP, select and copy the course/faculty timetable table, including its Slot column. Paste it here.", color = ImportMuted, fontSize = 12.sp)
+                Text("Copy the VTOP course-registration table, including the Slot / Venue column, then paste it here.", color = ImportMuted, fontSize = 12.sp)
                 OutlinedButton(onClick = { pasted = clipboard.getText()?.text ?: pasted }, modifier = Modifier.fillMaxWidth()) { Text("Paste from clipboard") }
-                OutlinedTextField(pasted, { pasted = it }, modifier = Modifier.fillMaxWidth().height(150.dp), placeholder = { Text("Paste VTOP text here…") }, minLines = 5, maxLines = 8)
+                OutlinedTextField(pasted, { pasted = it }, modifier = Modifier.fillMaxWidth().height(150.dp), placeholder = { Text("Paste VTOP table here…") }, minLines = 5, maxLines = 8)
                 HorizontalDivider(color = Color(0xFF594333))
-                Text(if (pasted.isBlank()) "Waiting for timetable text" else if (parsed.isEmpty()) "No supported VIT slot codes found. Include the Slot column when copying." else "${parsed.size} class meetings detected", color = if (parsed.isEmpty()) ImportMuted else ImportSage, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                parsed.take(10).forEach { event ->
+                Text(if (pasted.isBlank()) "Waiting for timetable text" else if (parsed.isEmpty()) "No valid course rows found. Copy the complete course table, including Slot / Venue." else "${parsed.size} class meetings detected from ${parsed.map { it.title }.distinct().size} courses", color = if (parsed.isEmpty()) ImportMuted else ImportSage, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                parsed.take(12).forEach { event ->
                     Column { Text(event.title, color = ImportPaper, fontSize = 12.sp); Text("${DayOfWeek.of(event.recurringDays.first()).name} · ${event.start}–${event.end}", color = ImportMuted, fontSize = 10.sp) }
                 }
-                if (parsed.size > 10) Text("+ ${parsed.size - 10} more meetings", color = ImportMuted, fontSize = 10.sp)
-                Text("Classes repeat weekly and stay on this device. Review the preview before importing.", color = ImportMuted, fontSize = 10.sp)
+                if (parsed.size > 12) Text("+ ${parsed.size - 12} more meetings", color = ImportMuted, fontSize = 10.sp)
+                Text("Theory and lab slots use their separate VIT timings. Imported classes repeat weekly.", color = ImportMuted, fontSize = 10.sp)
             }
         },
         confirmButton = { TextButton(onClick = { onImport(parsed) }, enabled = parsed.isNotEmpty()) { Text("Import ${parsed.size} meetings", color = ImportAccent) } },
