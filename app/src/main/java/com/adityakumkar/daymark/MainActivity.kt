@@ -453,31 +453,54 @@ private fun Timeline(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
-            Spacer(Modifier.width(labelWidth))
-            Row(Modifier.horizontalScroll(horizontal), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val stripDates = if (view == CalendarView.DAY) (-3L..3L).map { dates.first().plusDays(it) } else dates
-                stripDates.forEach { date ->
-                    val isToday = date == today
-                    val selected = view == CalendarView.DAY && date == dates.first()
-                    Column(
-                        Modifier.width(if (view == CalendarView.DAY) 39.dp else dayWidth).clip(RoundedCornerShape(7.dp))
-                            .background(if (isToday) Accent.copy(alpha = 0.20f) else if (selected) Accent.copy(alpha = 0.10f) else Color.Transparent)
-                            .clickable { onDateSelected(date) }.padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(if (view == CalendarView.THREE_DAY) date.dayOfWeek.name.take(3) else date.dayOfWeek.name.take(1),
-                            color = if (isToday || selected) Accent else TextMuted,
-                            fontSize = if (view == CalendarView.THREE_DAY) 10.sp else 11.sp, fontWeight = FontWeight.Bold)
-                        Box(
-                            Modifier.size(27.dp).clip(CircleShape)
-                                .background(if (isToday) Accent else Color.Transparent),
-                            contentAlignment = Alignment.Center
+        Column(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.width(labelWidth))
+                Row(Modifier.horizontalScroll(horizontal), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val stripDates = if (view == CalendarView.DAY) (-3L..3L).map { dates.first().plusDays(it) } else dates
+                    stripDates.forEach { date ->
+                        val isToday = date == today
+                        val selected = view == CalendarView.DAY && date == dates.first()
+                        Column(
+                            Modifier.width(if (view == CalendarView.DAY) 39.dp else dayWidth).clip(RoundedCornerShape(7.dp))
+                                .background(if (isToday) Accent.copy(alpha = 0.20f) else if (selected) Accent.copy(alpha = 0.10f) else Color.Transparent)
+                                .clickable { onDateSelected(date) }.padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(date.dayOfMonth.toString(), color = if (isToday) Color.White else if (selected) Accent else TextMain,
-                                fontSize = 14.sp, fontWeight = if (isToday || selected) FontWeight.Bold else FontWeight.Medium)
+                            Text(if (view == CalendarView.THREE_DAY) date.dayOfWeek.name.take(3) else date.dayOfWeek.name.take(1),
+                                color = if (isToday || selected) Accent else TextMuted,
+                                fontSize = if (view == CalendarView.THREE_DAY) 10.sp else 11.sp, fontWeight = FontWeight.Bold)
+                            Box(
+                                Modifier.size(27.dp).clip(CircleShape)
+                                    .background(if (isToday) Accent else Color.Transparent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(date.dayOfMonth.toString(), color = if (isToday) Color.White else if (selected) Accent else TextMain,
+                                    fontSize = 14.sp, fontWeight = if (isToday || selected) FontWeight.Bold else FontWeight.Medium)
+                            }
                         }
                     }
+                }
+            }
+            val schoolDay = events.filter {
+                it.date == today || it.recurringDays.contains(today.dayOfWeek.value)
+            }
+            val firstClass = schoolDay.minOfOrNull { it.start }
+            val lastClass = schoolDay.maxOfOrNull { it.end }
+            if (firstClass != null && lastClass != null && lastClass > firstClass) {
+                val startSeconds = firstClass.toSecondOfDay()
+                val endSeconds = lastClass.toSecondOfDay()
+                val progress = ((now.toSecondOfDay() - startSeconds).toFloat() /
+                    (endSeconds - startSeconds).toFloat()).coerceIn(0f, 1f)
+                Box(
+                    Modifier.fillMaxWidth().padding(start = labelWidth, top = 1.dp)
+                        .height(1.5.dp).clip(CircleShape)
+                        .background(Color(0xFF2A201A))
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth(progress).fillMaxHeight()
+                            .clip(CircleShape).background(Accent.copy(alpha = 0.88f))
+                    )
                 }
             }
         }
