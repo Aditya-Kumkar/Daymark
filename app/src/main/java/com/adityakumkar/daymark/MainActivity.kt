@@ -133,10 +133,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)
             ) {
                 Header(anchor, calendarView,
-                    onViewChange = { next ->
-                        calendarView = next
-                        if (next == CalendarView.WEEK) anchor = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
-                    },
+                    onViewChange = { next -> calendarView = next },
                     onPrevious = {
                         anchor = when (calendarView) {
                             CalendarView.DAY -> anchor.minusDays(1)
@@ -161,8 +158,11 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     }, onEventClick = { event ->
                         editing = event; showEditor = true
                     })
+                } else if (calendarView == CalendarView.WEEK) {
+                    WeekOverview(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY },
+                        onEventClick = { editing = it; showEditor = true })
                 } else {
-                    Timeline(dates, events, now, onEventClick = {
+                    Timeline(dates, events, now, calendarView, onEventClick = {
                         editing = it; showEditor = true
                     })
                 }
@@ -214,10 +214,10 @@ private fun Header(
     onToday: () -> Unit,
     onImport: () -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("DAYMARK", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("DAYMARK", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 val heading = if (view == CalendarView.MONTH) anchor.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
                     else if (view == CalendarView.WEEK) {
                         val monday = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
@@ -225,24 +225,22 @@ private fun Header(
                         if (monday.month == sunday.month) "${monday.dayOfMonth}–${sunday.dayOfMonth} ${sunday.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}"
                         else "${monday.format(DateTimeFormatter.ofPattern("d MMM"))} – ${sunday.format(DateTimeFormatter.ofPattern("d MMM yyyy"))}"
                     } else anchor.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
-                Text(heading, color = TextMain, fontSize = 25.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Serif)
+                Text(heading, color = TextMain, fontSize = 21.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Serif)
             }
-            IconButton(onClick = onImport) { Icon(Icons.Default.FileUpload, contentDescription = "Import VTOP timetable", tint = Accent) }
-            Text("IMPORT", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.sp)
+            IconButton(onClick = onImport, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Default.FileUpload, contentDescription = "Import VTOP timetable", tint = Accent, modifier = Modifier.size(18.dp))
+            }
         }
-        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onToday, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Icon(Icons.Default.Today, null, tint = Accent, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("TODAY", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onToday, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                Text("TODAY", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onPrevious) { Icon(Icons.Default.ChevronLeft, "Previous", tint = TextMuted) }
-            IconButton(onClick = onNext) { Icon(Icons.Default.ChevronRight, "Next", tint = TextMuted) }
+            IconButton(onClick = onPrevious, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.ChevronLeft, "Previous", tint = TextMuted, modifier = Modifier.size(18.dp)) }
+            IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.ChevronRight, "Next", tint = TextMuted, modifier = Modifier.size(18.dp)) }
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(3.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel).padding(2.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             CalendarView.values().forEach { option ->
@@ -250,7 +248,7 @@ private fun Header(
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
                         .background(if (selected) Accent else Color.Transparent)
-                        .clickable { onViewChange(option) }.padding(vertical = 9.dp),
+                        .clickable { onViewChange(option) }.padding(vertical = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(option.label, color = if (selected) Ink else TextMuted, fontSize = 11.sp,
@@ -263,7 +261,7 @@ private fun Header(
 
 @Composable
 private fun Timeline(
-    dates: List<LocalDate>, events: List<CalendarEvent>, now: LocalTime,
+    dates: List<LocalDate>, events: List<CalendarEvent>, now: LocalTime, view: CalendarView,
     onEventClick: (CalendarEvent) -> Unit
 ) {
     val vertical = rememberScrollState()
@@ -273,6 +271,8 @@ private fun Timeline(
     val dayWidth = 98.dp
     val totalHeight = HourHeight * (EndHour - StartHour)
 
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val dayWidth = if (view == CalendarView.DAY) (maxWidth - labelWidth) else 98.dp
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             Spacer(Modifier.width(labelWidth))
@@ -306,7 +306,7 @@ private fun Timeline(
             Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(horizontal).verticalScroll(vertical)) {
                 dates.forEach { date ->
                     val isToday = date == today
-                    Box(Modifier.width(dayWidth).height(totalHeight).padding(end = 7.dp)
+                    Box(Modifier.width(dayWidth).height(totalHeight).padding(end = if (view == CalendarView.DAY) 0.dp else 7.dp)
                         .clip(RoundedCornerShape(14.dp)).background(Panel)) {
                         Column {
                             repeat(EndHour - StartHour) {
@@ -340,6 +340,7 @@ private fun Timeline(
                 }
             }
         }
+    }
     }
 }
 
