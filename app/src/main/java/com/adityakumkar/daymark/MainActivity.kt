@@ -456,15 +456,19 @@ private fun MonthGrid(
 
 @Composable
 private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(10.dp)).background(event.color.copy(alpha = 0.22f))
-            .border(1.dp, event.color.copy(alpha = 0.48f), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 8.dp)
+    Row(
+        modifier.clip(RoundedCornerShape(6.dp))
+            .background(event.color.copy(alpha = 0.16f))
+            .clickable(onClick = onClick)
     ) {
-        Text(event.title, color = TextMain, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
-        Spacer(Modifier.height(5.dp))
-        Text("${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
-            color = TextMain.copy(alpha = 0.72f), fontSize = 9.sp)
+        Box(Modifier.width(3.dp).fillMaxHeight().background(event.color))
+        Column(Modifier.weight(1f).padding(start = 7.dp, end = 6.dp, top = 6.dp, bottom = 5.dp)) {
+            Text(event.title, color = TextMain, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, lineHeight = 13.sp)
+            Spacer(Modifier.height(3.dp))
+            Text("${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
+                color = TextMain.copy(alpha = 0.72f), fontSize = 9.sp, fontWeight = FontWeight.Normal)
+        }
     }
 }
 
