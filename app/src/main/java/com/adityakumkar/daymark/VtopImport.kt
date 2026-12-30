@@ -120,6 +120,52 @@ private fun parseTabRow(line: String): ParsedCourse? {
     return ParsedCourse(match.groupValues[2].trim().ifBlank { match.groupValues[1] }, slots, match.groupValues.getOrNull(3).orEmpty().contains("Lab", true), room)
 }
 
+private fun parseVerticalRows(raw: String): List<ParsedCourse> {
+    // VTOP's copied mobile/table layout places each registration field on its own line.
+    val lines = raw.lineSequence().map { cleanCell(it) }.filter { it.isNotBlank() }.toList()
+    val starts = lines.indices.filter { lines[it].matches(Regex("^\\d{1,3}\\.?$")) }
+    if (starts.isEmpty()) return emptyList()
+
+    return starts.mapIndexedNotNull { index, start ->
+        val end = starts.getOrNull(index + 1) ?: lines.size
+        val row = lines.subList(start + 1, end)
+        if (row.size < 9) return@mapIndexedNotNull null
+
+        val courseCell = row.getOrNull(1).orEmpty()
+        val match = Regex(
+            "([A-Z]{2,}\\d{3,}[A-Z]?)\\s*-\\s*(.*?)(?:\\s*\\(\\s*(Theory Only|Lab Only|Embedded Theory|Embedded Lab)\\s*\\))?$",
+            RegexOption.IGNORE_CASE
+        ).find(courseCell) ?: return@mapIndexedNotNull null
+
+        val slotCell = row.getOrNull(7).orEmpty()
+        val slots = slotRegex.findAll(slotCell.uppercase()).map { it.value.uppercase() }.distinct().toList()
+        if (slots.isEmpty()) return@mapIndexedNotNull null
+
+        val faculty = listOf(row.getOrNull(9).orEmpty(), row.getOrNull(10).orEmpty())
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        val attendance = listOf(row.getOrNull(12).orEmpty(), row.getOrNull(13).orEmpty())
+            .filter { it.isNotBlank() }.joinToString(" · ")
+
+        ParsedCourse(
+            title = match.groupValues[2].trim().ifBlank { match.groupValues[1] },
+            slots = slots,
+            labCourse = match.groupValues.getOrNull(3).orEmpty().contains("Lab", true),
+            room = row.getOrNull(8).orEmpty(),
+            serial = lines[start].trimEnd('.'),
+            group = row.getOrNull(0).orEmpty(),
+            code = match.groupValues[1],
+            credits = row.getOrNull(3).orEmpty(),
+            category = row.getOrNull(4).orEmpty(),
+            option = row.getOrNull(5).orEmpty(),
+            classId = row.getOrNull(6).orEmpty(),
+            faculty = faculty,
+            registered = row.getOrNull(11).orEmpty(),
+            attendance = attendance,
+            status = row.drop(14).joinToString(" · ")
+        )
+    }
+}
+
 private fun parseVtopClipboard(raw: String): List<CalendarEvent> {
     val vertical = parseVerticalRows(raw)
     val courses = if (vertical.isNotEmpty()) vertical else raw.lines().mapNotNull { parseMarkdownRow(it) ?: parseTabRow(it) }
