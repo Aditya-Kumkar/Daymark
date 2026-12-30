@@ -151,6 +151,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var calendarView by remember { mutableStateOf(CalendarView.THREE_DAY) }
     var userName by remember { mutableStateOf(preferences.getString("userName", "Aditya") ?: "Aditya") }
     var nextJumpEventId by remember { mutableStateOf<Long?>(null) }
+    val currentAnchor by rememberUpdatedState(anchor)
     val swipeOffset = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
@@ -173,7 +174,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)
                 .graphicsLayer { translationX = swipeOffset.value; alpha = (1f - kotlin.math.abs(swipeOffset.value) / size.width.coerceAtLeast(1f) * 0.65f).coerceIn(0.35f, 1f) }
-                .pointerInput(calendarView, anchor) {
+                .pointerInput(calendarView) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val sx = down.position.x; val sy = down.position.y; val started = System.currentTimeMillis()
@@ -194,7 +195,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                                 if (locked && (kotlin.math.abs(dx) >= 55f || (kotlin.math.abs(dx) >= 30f && elapsed < 250L))) {
                                     val direction = if (dx < 0f) 1L else -1L; val sign = if (dx < 0f) -1f else 1f
                                     swipeOffset.animateTo(sign * size.width, tween(310, easing = curve))
-                                    anchor = when (calendarView) { CalendarView.DAY -> anchor.plusDays(direction); CalendarView.THREE_DAY -> anchor.plusDays(direction * 3); CalendarView.WEEK -> anchor.plusDays(direction * 7); CalendarView.MONTH -> anchor.plusMonths(direction) }
+                                    anchor = when (calendarView) { CalendarView.DAY -> currentAnchor.plusDays(direction); CalendarView.THREE_DAY -> currentAnchor.plusDays(direction * 3); CalendarView.WEEK -> currentAnchor.plusDays(direction * 7); CalendarView.MONTH -> currentAnchor.plusMonths(direction) }
                                     swipeOffset.snapTo(-sign * size.width)
                                     swipeOffset.animateTo(0f, tween(310, easing = curve))
                                 } else if (locked) swipeOffset.animateTo(0f, tween(200, easing = curve))
@@ -205,7 +206,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 Header(anchor, calendarView, userName, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true })
                 if (calendarView == CalendarView.MONTH) MonthGrid(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
                 else if (calendarView == CalendarView.WEEK) WeekOverview(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
-                else Timeline(dates, events, now, calendarView, onNextUpClick = { anchor = LocalDate.now(); calendarView = CalendarView.DAY }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true })
+                else Timeline(dates, events, now, calendarView, nextJumpEventId, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true })
             }
             ViewSwitcher(
                 selected = calendarView,
@@ -378,7 +379,7 @@ private fun Header(
 }
 
 @Composable
-private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: () -> Unit) {
+private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: (CalendarEvent?) -> Unit) {
     val today = LocalDate.now()
     val remaining = events.filter { (it.date == today || it.recurringDays.contains(today.dayOfWeek.value)) && it.end > now }.sortedBy { it.start }
     val current = remaining.firstOrNull { it.start <= now && it.end > now }
@@ -392,7 +393,7 @@ private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: ()
         }
         else -> "No more classes today"
     }
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 7.dp).height(38.dp),
+    Surface(onClick = { onClick(current ?: next) }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 7.dp).height(38.dp),
         shape = RoundedCornerShape(12.dp), color = Color(0xFF1C1714),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))) {
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -407,13 +408,16 @@ private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: ()
 @Composable
 private fun Timeline(
     dates: List<LocalDate>, events: List<CalendarEvent>, now: LocalTime, view: CalendarView,
-    onNextUpClick: () -> Unit,
+    jumpEventId: Long?,
+    onJumpHandled: () -> Unit,
+    onNextUpClick: (CalendarEvent?) -> Unit,
     onDateSelected: (LocalDate) -> Unit,
     onEmptySlotClick: (LocalDate, LocalTime) -> Unit,
     onEventClick: (CalendarEvent) -> Unit
 ) {
     val vertical = rememberScrollState()
     val horizontal = rememberScrollState()
+    var pulseEventId by remember { mutableStateOf<Long?>(null) }
     val today = LocalDate.now()
     val nextClass = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
         .filter { it.end > now }.minByOrNull { it.start }
@@ -422,6 +426,19 @@ private fun Timeline(
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val dayWidth = if (view == CalendarView.DAY) (maxWidth - labelWidth) else 98.dp
     val density = LocalDensity.current
+    LaunchedEffect(jumpEventId, dates) {
+        val target = jumpEventId?.let { id -> events.firstOrNull { it.id == id } }
+        if (target != null && target.date == today) {
+            val mins = target.start.hour * 60 + target.start.minute
+            val targetPx = with(density) { (HourHeight * ((mins - StartHour * 60) / 60f)).roundToPx() }
+            val viewportOffset = with(density) { (maxHeight / 3).roundToPx() }
+            vertical.animateScrollTo((targetPx - viewportOffset).coerceAtLeast(0))
+            pulseEventId = target.id
+            delay(700)
+            pulseEventId = null
+            onJumpHandled()
+        }
+    }
     LaunchedEffect(Unit) {
         if (today in dates) {
             val todaysEvents = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
@@ -518,7 +535,7 @@ private fun Timeline(
                                     end = if (view == CalendarView.THREE_DAY) 3.dp else 5.dp
                                 ).fillMaxWidth().height(height.coerceAtLeast(28.dp)), showTime = view == CalendarView.DAY,
                             compact = view == CalendarView.THREE_DAY,
-                            isNextClass = date == today && nextClass?.id == event.id,
+                            isNextClass = (date == today && nextClass?.id == event.id) || pulseEventId == event.id,
                             minutesUntil = if (date == today && nextClass?.id == event.id)
                                 java.time.Duration.between(now, event.start).toMinutes().coerceAtLeast(0).toInt() else null,
                             onClick = { onEventClick(event) })
