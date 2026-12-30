@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -153,7 +154,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var userName by remember { mutableStateOf(preferences.getString("userName", "Aditya") ?: "Aditya") }
     var nextJumpEventId by remember { mutableStateOf<Long?>(null) }
     val currentAnchor by rememberUpdatedState(anchor)
-    val swipeOffset = remember { Animatable(0f) }
+    var calendarDragOffset by remember { mutableFloatStateOf(0f) }
     val gestureScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -174,44 +175,14 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
         onBackground = TextMain, onSurface = TextMain
     )) {
         Box(Modifier.fillMaxSize().background(Ink)) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)
-                .graphicsLayer { translationX = swipeOffset.value; alpha = (1f - kotlin.math.abs(swipeOffset.value) / size.width.coerceAtLeast(1f) * 0.65f).coerceIn(0.35f, 1f) }
-                .pointerInput(calendarView) {
-                    val viewportWidth = size.width.toFloat()
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val sx = down.position.x; val sy = down.position.y; val started = System.currentTimeMillis()
-                        var dx = 0f; var dy = 0f; var locked = false; var vertical = false; var done = false
-                        while (!done) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            dx = change.position.x - sx; dy = change.position.y - sy
-                            if (!locked && !vertical && (kotlin.math.abs(dx) > 12f || kotlin.math.abs(dy) > 12f)) {
-                                if (kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5f) locked = true
-                                else if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) vertical = true
-                            }
-                            if (locked) { change.consume(); gestureScope.launch { swipeOffset.snapTo(dx * 0.72f) } }
-                            if (!change.pressed) {
-                                done = true
-                                val elapsed = System.currentTimeMillis() - started
-                                val curve = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                                if (locked && (kotlin.math.abs(dx) >= 55f || (kotlin.math.abs(dx) >= 30f && elapsed < 250L))) {
-                                    val direction = if (dx < 0f) 1L else -1L; val sign = if (dx < 0f) -1f else 1f
-                                    gestureScope.launch {
-                                        swipeOffset.animateTo(sign * viewportWidth, tween(310, easing = curve))
-                                        anchor = when (calendarView) { CalendarView.DAY -> currentAnchor.plusDays(direction); CalendarView.THREE_DAY -> currentAnchor.plusDays(direction * 3); CalendarView.WEEK -> currentAnchor.plusDays(direction * 7); CalendarView.MONTH -> currentAnchor.plusMonths(direction) }
-                                        swipeOffset.snapTo(-sign * viewportWidth)
-                                        swipeOffset.animateTo(0f, tween(310, easing = curve))
-                                    }
-                                } else if (locked) gestureScope.launch { swipeOffset.animateTo(0f, tween(200, easing = curve)) }
-                            }
-                        }
-                    }
-                }) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)) {
                 Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true })
                 if (calendarView == CalendarView.MONTH) MonthGrid(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
                 else if (calendarView == CalendarView.WEEK) WeekOverview(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
-                else Timeline(dates, events, now, calendarView, nextJumpEventId, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true })
+                else Timeline(dates, events, now, calendarView, nextJumpEventId, calendarDragOffset, onSwipe = { direction ->
+                    val step = when (calendarView) { CalendarView.DAY -> 1L; CalendarView.THREE_DAY -> 3L; CalendarView.WEEK -> 7L; CalendarView.MONTH -> 0L }
+                    anchor = if (calendarView == CalendarView.MONTH) anchor.plusMonths(direction.toLong()) else anchor.plusDays(direction * step)
+                }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true })
             }
             ViewSwitcher(
                 selected = calendarView,
@@ -431,6 +402,9 @@ private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: (C
 private fun Timeline(
     dates: List<LocalDate>, events: List<CalendarEvent>, now: LocalTime, view: CalendarView,
     jumpEventId: Long?,
+    dragOffset: Float,
+    onSwipe: (Int) -> Unit,
+    onDragOffset: (Float) -> Unit,
     onJumpHandled: () -> Unit,
     onNextUpClick: (CalendarEvent?) -> Unit,
     onDateSelected: (LocalDate) -> Unit,
@@ -506,7 +480,44 @@ private fun Timeline(
             }
         }
         NextUpStrip(events, now, onClick = onNextUpClick)
-        Row(Modifier.fillMaxSize()) {
+        Spacer(Modifier.height(5.dp))
+        Row(Modifier.fillMaxSize().graphicsLayer { translationX = dragOffset }
+            .pointerInput(view, dates) {
+                var totalDrag = 0f
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var dx = 0f
+                    var dy = 0f
+                    var horizontal = false
+                    var finished = false
+                    while (!finished) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        dx = change.position.x - down.position.x
+                        dy = change.position.y - down.position.y
+                        if (!horizontal && kotlin.math.abs(dx) > 12f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) horizontal = true
+                        if (horizontal) {
+                            change.consume()
+                            onDragOffset(dx * 0.92f)
+                        }
+                        if (!change.pressed) {
+                            finished = true
+                            if (horizontal && kotlin.math.abs(dx) > size.width * 0.18f) {
+                                val direction = if (dx < 0f) 1 else -1
+                                val width = size.width.toFloat()
+                                val curve = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                                onSwipe(direction)
+                                onDragOffset(if (direction > 0) -width else width)
+                                launch {
+                                    animate(initialValue = if (direction > 0) -width else width, targetValue = 0f, animationSpec = tween(240, easing = curve)) { value, _ -> onDragOffset(value) }
+                                }
+                            } else if (horizontal) {
+                                launch { animate(initialValue = dx * 0.92f, targetValue = 0f, animationSpec = tween(180, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { value, _ -> onDragOffset(value) } }
+                            }
+                        }
+                    }
+                }
+            }) {
             Column(Modifier.width(labelWidth).height(totalHeight).verticalScroll(vertical)) {
                 repeat(EndHour - StartHour) { index ->
                     Box(Modifier.height(HourHeight), contentAlignment = Alignment.TopStart) {
