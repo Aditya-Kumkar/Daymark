@@ -86,7 +86,7 @@ private fun cleanCell(value: String): String = value
     .replace(Regex("\\s+"), " ")
     .trim()
 
-private data class ParsedCourse(val title: String, val slots: List<String>, val labCourse: Boolean)
+private data class ParsedCourse(val title: String, val slots: List<String>, val labCourse: Boolean, val room: String)
 
 private fun parseMarkdownRow(line: String): ParsedCourse? {
     if (!line.trimStart().startsWith("|")) return null
@@ -96,10 +96,12 @@ private fun parseMarkdownRow(line: String): ParsedCourse? {
     val match = Regex("([A-Z]{2,}\\d{3,}[A-Z]?)\\s*-\\s*(.*?)(?:\\s*\\(\\s*(Theory Only|Lab Only|Embedded Theory|Embedded Lab)\\s*\\))?$", RegexOption.IGNORE_CASE).find(courseCell) ?: return null
     val title = match.groupValues[2].trim().ifBlank { match.groupValues[1] }
     val kind = match.groupValues.getOrNull(3).orEmpty()
-    val slotCell = cleanCell(cells[7]).substringBefore("-").trim()
+    val fullSlotCell = cleanCell(cells[7])
+    val slotCell = fullSlotCell.substringBefore("-").trim()
+    val room = fullSlotCell.substringAfter("-", "").trim()
     val slots = slotRegex.findAll(slotCell.uppercase()).map { it.value.uppercase() }.distinct().toList()
     if (slots.isEmpty()) return null
-    return ParsedCourse(title, slots, kind.contains("Lab", true))
+    return ParsedCourse(title, slots, kind.contains("Lab", true), room)
 }
 
 private fun parseTabRow(line: String): ParsedCourse? {
@@ -107,10 +109,12 @@ private fun parseTabRow(line: String): ParsedCourse? {
     if (cells.size < 8) return null
     val courseCell = cells[2].replace(Regex("\\s+"), " ")
     val match = Regex("([A-Z]{2,}\\d{3,}[A-Z]?)\\s*-\\s*(.*?)(?:\\s*\\(\\s*(Theory Only|Lab Only|Embedded Theory|Embedded Lab)\\s*\\))?$", RegexOption.IGNORE_CASE).find(courseCell) ?: return null
-    val slotCell = cells[7].substringBefore("-")
+    val fullSlotCell = cleanCell(cells[7])
+    val slotCell = fullSlotCell.substringBefore("-")
+    val room = fullSlotCell.substringAfter("-", "").trim()
     val slots = slotRegex.findAll(slotCell.uppercase()).map { it.value.uppercase() }.distinct().toList()
     if (slots.isEmpty()) return null
-    return ParsedCourse(match.groupValues[2].trim().ifBlank { match.groupValues[1] }, slots, match.groupValues.getOrNull(3).orEmpty().contains("Lab", true))
+    return ParsedCourse(match.groupValues[2].trim().ifBlank { match.groupValues[1] }, slots, match.groupValues.getOrNull(3).orEmpty().contains("Lab", true), room)
 }
 
 private fun parseVtopClipboard(raw: String): List<CalendarEvent> {
@@ -129,7 +133,8 @@ private fun parseVtopClipboard(raw: String): List<CalendarEvent> {
                         start = LocalTime.parse(meeting.start),
                         end = LocalTime.parse(meeting.end),
                         color = if (course.labCourse || slot.startsWith("L")) ImportSage else ImportAccent,
-                        recurringDays = setOf(meeting.day)
+                        recurringDays = setOf(meeting.day),
+                        room = course.room
                     )
                 }
             }
