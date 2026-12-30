@@ -44,6 +44,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -381,6 +383,7 @@ private fun Timeline(
                                 val height = (HourHeight * ((clippedEnd - clippedStart) / 60f)).minus(2.dp).coerceAtLeast(32.dp)
                                 EventCard(event, Modifier.offset(y = top).padding(start = 5.dp, end = 5.dp)
                                     .fillMaxWidth().height(height), showTime = view == CalendarView.DAY,
+                            compact = view == CalendarView.THREE_DAY,
                             onClick = { onEventClick(event) })
                             }
                         }
@@ -511,7 +514,7 @@ private fun MonthGrid(
 }
 
 @Composable
-private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showTime: Boolean = true, onClick: () -> Unit) {
+private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showTime: Boolean = true, compact: Boolean = false, onClick: () -> Unit) {
     Row(
         modifier.clip(RoundedCornerShape(6.dp))
             .background(event.color.copy(alpha = 0.16f))
@@ -519,49 +522,211 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
     ) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(event.color))
         Column(
-            Modifier.weight(1f).padding(start = 8.dp, end = 7.dp, top = 6.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            Modifier.weight(1f).padding(
+                start = if (compact) 6.dp else 8.dp,
+                end = if (compact) 5.dp else 7.dp,
+                top = 6.dp, bottom = 6.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    event.title,
-                    color = TextMain,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = event.room.isBlank())
-                )
+            if (compact) {
+                Text(event.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                 if (event.room.isNotBlank()) {
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        event.room,
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(0.8f)
-                    )
+                    Text(event.room, color = TextMuted, fontSize = 11.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(event.title, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = event.room.isBlank()))
+                    if (event.room.isNotBlank()) {
+                        Spacer(Modifier.width(7.dp))
+                        Text(event.room, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.8f))
+                    }
                 }
             }
             if (showTime) {
-                Text(
-                    "${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
-                    color = TextMain.copy(alpha = 0.78f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
+                Text("${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
+                    color = TextMain.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1)
             }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EventEditor(
+    initial: CalendarEvent?,
+    defaultDate: LocalDate,
+    knownRooms: List<String>,
+    knownColors: Map<String, Color>,
+    onDismiss: () -> Unit,
+    onSave: (CalendarEvent) -> Unit,
+    onDelete: () -> Unit
+) {
+    val palette = listOf(
+        Color(0xFFC87955), Color(0xFF789078), Color(0xFF718CA8), Color(0xFFD0A45D),
+        Color(0xFF967AA8), Color(0xFF5D9A91), Color(0xFF788391), Color(0xFF9A8066)
+    )
+    var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
+    var room by remember(initial) { mutableStateOf(initial?.room ?: "") }
+    var date by remember(initial) { mutableStateOf(initial?.date ?: defaultDate) }
+    var start by remember(initial) { mutableStateOf(initial?.start ?: LocalTime.of(9, 0)) }
+    var end by remember(initial) { mutableStateOf(initial?.end ?: LocalTime.of(10, 0)) }
+    var selectedColor by remember(initial) { mutableStateOf(initial?.color ?: Color(0xFF8A795D)) }
+    var showPalette by remember { mutableStateOf(false) }
+    var showCustom by remember { mutableStateOf(false) }
+    var customHex by remember { mutableStateOf("") }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var timeTarget by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val suggested = knownColors[title.trim().lowercase()]
+    val effectiveColor = if (initial == null && suggested != null && selectedColor == Color(0xFF8A795D)) suggested else selectedColor
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Accent.copy(alpha = 0.65f), unfocusedBorderColor = Color.Transparent,
+        focusedContainerColor = Ink.copy(alpha = 0.72f), unfocusedContainerColor = Ink.copy(alpha = 0.72f),
+        focusedTextColor = TextMain, unfocusedTextColor = TextMain,
+        focusedLabelColor = Accent, unfocusedLabelColor = TextMuted
+    )
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Panel, contentColor = TextMain) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(if (initial == null) "New class" else "Edit class", color = TextMain,
+                fontFamily = FontFamily.Serif, fontSize = 25.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(effectiveColor).clickable {
+                    showPalette = !showPalette
+                }, contentAlignment = Alignment.Center) {
+                    Text(if (showPalette) "×" else "+", color = Ink, fontWeight = FontWeight.Bold)
+                }
+                OutlinedTextField(title, { title = it }, modifier = Modifier.weight(1f),
+                    placeholder = { Text("Class title", color = TextMuted) }, singleLine = true,
+                    shape = RoundedCornerShape(12.dp), colors = fieldColors)
+            }
+            if (showPalette) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    palette.forEach { swatch ->
+                        Box(Modifier.weight(1f).size(32.dp).clip(CircleShape).background(swatch)
+                            .then(if (effectiveColor == swatch) Modifier.border(2.dp, TextMain, CircleShape) else Modifier)
+                            .clickable { selectedColor = swatch; showPalette = false })
+                    }
+                    TextButton(onClick = { showCustom = !showCustom }) { Text("＋", color = TextMuted) }
+                }
+            }
+            if (showCustom) {
+                OutlinedTextField(customHex, { customHex = it }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Custom hex colour") }, placeholder = { Text("#8A795D") },
+                    singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors)
+                TextButton(onClick = {
+                    val raw = customHex.trim().removePrefix("#")
+                    runCatching { Color(("FF" + raw).toLong(16)) }.onSuccess {
+                        selectedColor = it; showCustom = false; showPalette = false
+                    }.onFailure { error = "Enter a valid 6-digit hex colour." }
+                }) { Text("Apply colour") }
+            }
+            OutlinedTextField(room, { room = it }, modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Room / location", color = TextMuted) }, singleLine = true,
+                shape = RoundedCornerShape(12.dp), colors = fieldColors)
+            if (knownRooms.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    knownRooms.take(12).forEach { known ->
+                        val selected = room.equals(known, ignoreCase = true)
+                        Surface(onClick = { room = known }, shape = RoundedCornerShape(50),
+                            color = if (selected) Accent.copy(alpha = 0.20f) else Ink.copy(alpha = 0.65f)) {
+                            Text(known, Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                color = if (selected) Accent else TextMuted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            Surface(onClick = { showDatePicker = true }, shape = RoundedCornerShape(12.dp),
+                color = Ink.copy(alpha = 0.72f)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Event, null, tint = Accent)
+                    Spacer(Modifier.width(10.dp))
+                    Text(date.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.getDefault())),
+                        color = TextMain, fontSize = 15.sp)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("Start" to start, "End" to end).forEach { (label, value) ->
+                    Surface(onClick = { timeTarget = label }, modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp), color = Ink.copy(alpha = 0.72f)) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                            Text(label, color = TextMuted, fontSize = 11.sp)
+                            Text(value.format(timeFormat), color = TextMain, fontSize = 19.sp,
+                                fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                if (initial != null) {
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Default.DeleteOutline, "Delete class", tint = MaterialTheme.colorScheme.error)
+                    }
+                } else Spacer(Modifier.width(48.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) }
+                    Button(onClick = {
+                        if (title.isBlank()) error = "Enter a class title."
+                        else if (!end.isAfter(start)) error = "End time must be after start time."
+                        else onSave(CalendarEvent(initial?.id ?: System.currentTimeMillis(), title.trim(), date,
+                            start, end, effectiveColor, initial?.recurringDays ?: emptySet(), room.trim()))
+                    }, shape = RoundedCornerShape(16.dp)) { Text("Save class") }
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        val millis = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val state = rememberDatePickerState(initialSelectedDateMillis = millis)
+        DatePickerDialog(onDismissRequest = { showDatePicker = false }, confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let {
+                    date = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+                }
+                showDatePicker = false
+            }) { Text("Set date") }
+        }, dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }) {
+            DatePicker(state = state, showModeToggle = false)
+        }
+    }
+    timeTarget?.let { target ->
+        val initialTime = if (target == "Start") start else end
+        val state = rememberTimePickerState(initialHour = initialTime.hour, initialMinute = initialTime.minute, is24Hour = true)
+        AlertDialog(onDismissRequest = { timeTarget = null },
+            title = { Text("Choose $target time") },
+            text = { TimePicker(state = state) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val chosen = LocalTime.of(state.hour, state.minute)
+                    if (target == "Start") {
+                        val duration = java.time.Duration.between(start, end).toMinutes().coerceAtLeast(1)
+                        start = chosen
+                        end = chosen.plusMinutes(duration)
+                    } else end = chosen
+                    timeTarget = null
+                }) { Text("Set time") }
+            },
+            dismissButton = { TextButton(onClick = { timeTarget = null }) { Text("Cancel") } }
+        )
+    }
+}
+
 @Composable
 private fun EventEditor(
     initial: CalendarEvent?,
