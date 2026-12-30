@@ -214,8 +214,9 @@ private fun Header(
     onNext: () -> Unit,
     onToday: () -> Unit,
     onImport: () -> Unit
-) {
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 5.dp)) {
+ ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("DAYMARK", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
@@ -231,13 +232,21 @@ private fun Header(
                 }
                 Text(heading, color = TextMain, fontSize = 21.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Serif)
             }
-            TextButton(onClick = onToday, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                Text("TODAY", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onToday, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                Text("TODAY", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
-            IconButton(onClick = onPrevious, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.ChevronLeft, "Previous", tint = TextMuted, modifier = Modifier.size(18.dp)) }
-            IconButton(onClick = onNext, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.ChevronRight, "Next", tint = TextMuted, modifier = Modifier.size(18.dp)) }
-            IconButton(onClick = onImport, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Default.FileUpload, contentDescription = "Import VTOP timetable", tint = Accent, modifier = Modifier.size(17.dp))
+            IconButton(onClick = onPrevious, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.ChevronLeft, "Previous", tint = TextMuted, modifier = Modifier.size(22.dp)) }
+            IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.ChevronRight, "Next", tint = TextMuted, modifier = Modifier.size(22.dp)) }
+            Box {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Default.Settings, contentDescription = "Calendar options", tint = TextMuted, modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(text = { Text("Import VTOP timetable") }, onClick = {
+                        menuExpanded = false
+                        onImport()
+                    }, leadingIcon = { Icon(Icons.Default.FileUpload, null) })
+                }
             }
         }
         Row(
@@ -249,7 +258,7 @@ private fun Header(
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(5.dp))
                         .background(if (selected) Accent else Color.Transparent)
-                        .clickable { onViewChange(option) }.padding(vertical = 4.dp),
+                        .clickable { onViewChange(option) }.padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(option.label, color = if (selected) Ink else TextMuted, fontSize = 10.sp,
@@ -272,10 +281,16 @@ private fun Timeline(
     val dayWidth = 98.dp
     val totalHeight = HourHeight * (EndHour - StartHour)
     val density = LocalDensity.current
-    LaunchedEffect(dates, today) {
+    LaunchedEffect(dates, today, maxHeight) {
         if (today in dates) {
-            val target = with(density) { (HourHeight * (LocalTime.now().hour - StartHour).coerceAtLeast(0)).roundToPx() }
-            vertical.scrollTo(target)
+            val current = LocalTime.now()
+            val nextClass = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
+                .filter { it.start >= current }.minByOrNull { it.start }
+            val targetTime = nextClass?.start ?: current
+            val hourOffset = (targetTime.hour * 60 + targetTime.minute - StartHour * 60).coerceAtLeast(0)
+            val target = with(density) { (HourHeight * (hourOffset / 60f)).roundToPx() }
+            val viewport = with(density) { maxHeight.roundToPx() }
+            vertical.scrollTo((target - viewport / 3).coerceAtLeast(0))
         }
     }
 
@@ -288,17 +303,24 @@ private fun Timeline(
                 val stripDates = if (view == CalendarView.DAY) (-3L..3L).map { dates.first().plusDays(it) } else dates
                 stripDates.forEach { date ->
                     val isToday = date == today
-                    val selected = date in dates
+                    val selected = view == CalendarView.DAY && date == dates.first()
                     Column(
                         Modifier.width(if (view == CalendarView.DAY) 39.dp else dayWidth).clip(RoundedCornerShape(7.dp))
-                            .background(if (selected) Accent.copy(alpha = 0.13f) else Color.Transparent)
+                            .background(if (isToday) Accent.copy(alpha = 0.20f) else if (selected) Accent.copy(alpha = 0.10f) else Color.Transparent)
                             .clickable { onDateSelected(date) }.padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(date.dayOfWeek.name.take(1), color = if (isToday || selected) Accent else TextMuted,
-                            fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Text(date.dayOfMonth.toString(), color = if (isToday || selected) Accent else TextMain,
-                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (view == CalendarView.THREE_DAY) date.dayOfWeek.name.take(3) else date.dayOfWeek.name.take(1),
+                            color = if (isToday || selected) Accent else TextMuted,
+                            fontSize = if (view == CalendarView.THREE_DAY) 10.sp else 11.sp, fontWeight = FontWeight.Bold)
+                        Box(
+                            Modifier.size(27.dp).clip(CircleShape)
+                                .background(if (isToday) Accent else Color.Transparent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(date.dayOfMonth.toString(), color = if (isToday) Color.White else if (selected) Accent else TextMain,
+                                fontSize = 14.sp, fontWeight = if (isToday || selected) FontWeight.Bold else FontWeight.Medium)
+                        }
                     }
                 }
             }
@@ -308,7 +330,7 @@ private fun Timeline(
                 repeat(EndHour - StartHour) { index ->
                     Box(Modifier.height(HourHeight), contentAlignment = Alignment.TopStart) {
                         Text(String.format(Locale.getDefault(), "%02d:00", StartHour + index),
-                            color = TextMuted, fontSize = 10.sp)
+                            color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -329,10 +351,11 @@ private fun Timeline(
                             val duration = (event.end.hour * 60 + event.end.minute) -
                                 (event.start.hour * 60 + event.start.minute)
                             if (startMinutes < (EndHour - StartHour) * 60 && startMinutes + duration > 0) {
-                                val top = HourHeight * (startMinutes.coerceAtLeast(0) / 60f)
-                                val visibleDuration = (duration - maxOf(0, -startMinutes)).coerceAtMost((EndHour - StartHour) * 60 - startMinutes.coerceAtLeast(0))
-                                val height = (HourHeight * (visibleDuration.coerceAtLeast(30) / 60f)).coerceAtLeast(34.dp)
-                                EventCard(event, Modifier.offset(y = top).padding(start = 6.dp, end = 6.dp)
+                                val clippedStart = startMinutes.coerceAtLeast(0)
+                                val clippedEnd = (startMinutes + duration).coerceAtMost((EndHour - StartHour) * 60)
+                                val top = HourHeight * (clippedStart / 60f)
+                                val height = (HourHeight * ((clippedEnd - clippedStart) / 60f)).minus(2.dp).coerceAtLeast(32.dp)
+                                EventCard(event, Modifier.offset(y = top).padding(start = 5.dp, end = 5.dp)
                                     .fillMaxWidth().height(height), onClick = { onEventClick(event) })
                             }
                         }
@@ -475,7 +498,7 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, onCli
                 maxLines = 2, lineHeight = 13.sp)
             Spacer(Modifier.height(3.dp))
             Text("${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
-                color = TextMain.copy(alpha = 0.72f), fontSize = 9.sp, fontWeight = FontWeight.Normal)
+                color = TextMain.copy(alpha = 0.78f), fontSize = 10.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
