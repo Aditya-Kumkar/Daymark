@@ -146,6 +146,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var showImport by remember { mutableStateOf(false) }
     var showCopySaturday by remember { mutableStateOf(false) }
     var calendarView by remember { mutableStateOf(CalendarView.THREE_DAY) }
+    var userName by remember { mutableStateOf(preferences.getString("userName", "Aditya") ?: "Aditya") }
 
     LaunchedEffect(Unit) {
         while (true) { now = LocalTime.now(); delay(30_000) }
@@ -207,11 +208,12 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
             Column(
                 Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)
             ) {
-                Header(anchor, calendarView,
+                Header(anchor, calendarView, userName,
                     onDateJump = { date -> anchor = date },
                     onToday = { anchor = LocalDate.now() },
                     onImport = { showImport = true },
                     onCopySaturday = { showCopySaturday = true })
+                NextUpStrip(events, now, onClick = { anchor = LocalDate.now(); calendarView = CalendarView.DAY })
                 if (calendarView == CalendarView.MONTH) {
                     MonthGrid(anchor, events, onDayClick = { date ->
                         anchor = date
@@ -338,6 +340,7 @@ private fun ViewSwitcher(selected: CalendarView, onSelect: (CalendarView) -> Uni
 private fun Header(
     anchor: LocalDate,
     view: CalendarView,
+    userName: String,
     onDateJump: (LocalDate) -> Unit,
     onToday: () -> Unit,
     onImport: () -> Unit,
@@ -346,6 +349,9 @@ private fun Header(
     var settingsExpanded by remember { mutableStateOf(false) }
     var datePickerOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 5.dp)) {
+        val greeting = when (LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
+        Text("$greeting, $userName", color = TextMuted, fontSize = 12.sp, fontFamily = FontFamily.SansSerif,
+            modifier = Modifier.padding(start = 2.dp, bottom = 1.dp), maxLines = 1)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(anchor.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())),
                 color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Medium,
@@ -398,7 +404,7 @@ private fun Header(
     }
 }
 
-@Composable
+$nextUp@Composable
 private fun Timeline(
     dates: List<LocalDate>, events: List<CalendarEvent>, now: LocalTime, view: CalendarView,
     onDateSelected: (LocalDate) -> Unit,
