@@ -149,7 +149,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var userName by remember { mutableStateOf(preferences.getString("userName", "Aditya") ?: "Aditya") }
 
     LaunchedEffect(Unit) {
-        while (true) { now = LocalTime.now(); delay(30_000) }
+        while (true) { now = LocalTime.now(); delay(60_000) }
     }
 
     val dates = when (calendarView) {
@@ -213,7 +213,6 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     onToday = { anchor = LocalDate.now() },
                     onImport = { showImport = true },
                     onCopySaturday = { showCopySaturday = true })
-                NextUpStrip(events, now, onClick = { anchor = LocalDate.now(); calendarView = CalendarView.DAY })
                 if (calendarView == CalendarView.MONTH) {
                     MonthGrid(anchor, events, onDayClick = { date ->
                         anchor = date
@@ -225,7 +224,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     WeekOverview(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY },
                         onEventClick = { editing = it; showEditor = true })
                 } else {
-                    Timeline(dates, events, now, calendarView, onDateSelected = { anchor = it },
+                    Timeline(dates, events, now, calendarView, onNextUpClick = { anchor = LocalDate.now(); calendarView = CalendarView.DAY }, onDateSelected = { anchor = it },
                         onEmptySlotClick = { date, start ->
                             editing = CalendarEvent(System.currentTimeMillis(), "", date, start, start.plusHours(1),
                                 Color(0xFF8A795D))
@@ -407,6 +406,7 @@ private fun Header(
 $nextUp@Composable
 private fun Timeline(
     dates: List<LocalDate>, events: List<CalendarEvent>, now: LocalTime, view: CalendarView,
+    onNextUpClick: () -> Unit,
     onDateSelected: (LocalDate) -> Unit,
     onEmptySlotClick: (LocalDate, LocalTime) -> Unit,
     onEventClick: (CalendarEvent) -> Unit
@@ -465,6 +465,7 @@ private fun Timeline(
                 }
             }
         }
+        NextUpStrip(events, now, onClick = onNextUpClick)
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.width(labelWidth).height(totalHeight).verticalScroll(vertical)) {
                 repeat(EndHour - StartHour) { index ->
