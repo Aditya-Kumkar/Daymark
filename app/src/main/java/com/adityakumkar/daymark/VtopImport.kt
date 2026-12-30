@@ -99,19 +99,19 @@ fun VtopImportDialog(onDismiss: () -> Unit, onImport: (List<CalendarEvent>) -> U
         title = { Column { Text("Import VTOP timetable", color = ImportPaper, fontFamily = FontFamily.Serif); Text("VIT Vellore · paste copied timetable text", color = ImportMuted, fontSize = 11.sp) } },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("In VTOP, select and copy the course/faculty timetable table, including its Slot column. Paste it here.", color = TextMuted, fontSize = 12.sp)
+                Text("In VTOP, select and copy the course/faculty timetable table, including its Slot column. Paste it here.", color = ImportMuted, fontSize = 12.sp)
                 OutlinedButton(onClick = { pasted = clipboard.getText()?.text ?: pasted }, modifier = Modifier.fillMaxWidth()) { Text("Paste from clipboard") }
                 OutlinedTextField(pasted, { pasted = it }, modifier = Modifier.fillMaxWidth().height(150.dp), placeholder = { Text("Paste VTOP text here…") }, minLines = 5, maxLines = 8)
                 HorizontalDivider(color = Color(0xFF594333))
-                Text(if (pasted.isBlank()) "Waiting for timetable text" else if (parsed.isEmpty()) "No supported VIT slot codes found. Include the Slot column when copying." else "${parsed.size} class meetings detected", color = if (parsed.isEmpty()) TextMuted else ImportSage, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(if (pasted.isBlank()) "Waiting for timetable text" else if (parsed.isEmpty()) "No supported VIT slot codes found. Include the Slot column when copying." else "${parsed.size} class meetings detected", color = if (parsed.isEmpty()) ImportMuted else ImportSage, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 parsed.take(10).forEach { event ->
-                    Column { Text(event.title, color = Paper, fontSize = 12.sp); Text("${DayOfWeek.of(event.recurringDays.first()).name} · ${event.start}–${event.end}", color = TextMuted, fontSize = 10.sp) }
+                    Column { Text(event.title, color = ImportPaper, fontSize = 12.sp); Text("${DayOfWeek.of(event.recurringDays.first()).name} · ${event.start}–${event.end}", color = ImportMuted, fontSize = 10.sp) }
                 }
-                if (parsed.size > 10) Text("+ ${parsed.size - 10} more meetings", color = TextMuted, fontSize = 10.sp)
-                Text("Classes repeat weekly and stay on this device. Review the preview before importing.", color = TextMuted, fontSize = 10.sp)
+                if (parsed.size > 10) Text("+ ${parsed.size - 10} more meetings", color = ImportMuted, fontSize = 10.sp)
+                Text("Classes repeat weekly and stay on this device. Review the preview before importing.", color = ImportMuted, fontSize = 10.sp)
             }
         },
         confirmButton = { TextButton(onClick = { onImport(parsed) }, enabled = parsed.isNotEmpty()) { Text("Import ${parsed.size} meetings", color = ImportAccent) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = ImportMuted) } }
     )
 }
