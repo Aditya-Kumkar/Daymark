@@ -1,6 +1,7 @@
 package com.adityakumkar.daymark
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -64,8 +65,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun loadEvents(context: Context): List<CalendarEvent> {
-    val raw = context.getSharedPreferences("daymark", Context.MODE_PRIVATE).getString("events", null)
+private fun loadEvents(preferences: SharedPreferences): List<CalendarEvent> {
+    val raw = preferences.getString("events", null)
         ?: return emptyList()
     return runCatching {
         val array = JSONArray(raw)
@@ -80,7 +81,7 @@ private fun loadEvents(context: Context): List<CalendarEvent> {
     }.getOrDefault(emptyList())
 }
 
-private fun saveEvents(context: Context, events: List<CalendarEvent>) {
+private fun saveEvents(preferences: SharedPreferences, events: List<CalendarEvent>) {
     val array = JSONArray()
     events.forEach { event ->
         array.put(JSONObject().apply {
@@ -89,8 +90,7 @@ private fun saveEvents(context: Context, events: List<CalendarEvent>) {
             put("color", event.color.value.toLong())
         })
     }
-    context.getSharedPreferences("daymark", Context.MODE_PRIVATE).edit()
-        .putString("events", array.toString()).apply()
+    preferences.edit().putString("events", array.toString()).apply()
 }
 
 @Composable
