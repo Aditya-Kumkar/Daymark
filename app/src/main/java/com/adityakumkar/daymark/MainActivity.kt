@@ -32,6 +32,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
@@ -159,7 +163,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     )) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Column(
-                Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)
+                Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)
             ) {
                 Header(anchor, calendarView,
                     onDateJump = { date -> anchor = date },
@@ -258,40 +262,29 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
 }
 
 @Composable
-private fun ViewSwitcher(
-    selected: CalendarView,
-    onSelect: (CalendarView) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        color = Color(0xFF1E1814),
-        shape = RoundedCornerShape(24.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF332922)),
-        shadowElevation = 8.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            listOf(
-                CalendarView.DAY to "Day",
-                CalendarView.THREE_DAY to "3D",
-                CalendarView.WEEK to "W",
-                CalendarView.MONTH to "M"
-            ).forEach { (view, label) ->
-                val active = selected == view
-                Box(
-                    modifier = Modifier.clip(RoundedCornerShape(18.dp))
-                        .background(if (active) Accent.copy(alpha = 0.18f) else Color.Transparent)
-                        .clickable { onSelect(view) }
-                        .padding(horizontal = 13.dp, vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(label, color = if (active) Accent else TextMuted,
-                        fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        fontFamily = FontFamily.SansSerif)
+private fun ViewSwitcher(selected: CalendarView, onSelect: (CalendarView) -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val widths = listOf(44.dp, 38.dp, 32.dp, 32.dp)
+    val labels = listOf("Day", "3D", "W", "M")
+    val views = CalendarView.values().toList()
+    val selectedIndex = views.indexOf(selected).coerceAtLeast(0)
+    val indicatorOffset = widths.take(selectedIndex).fold(0.dp) { total, width -> total + width + 2.dp }
+    val animatedOffset by animateDpAsState(indicatorOffset, animationSpec = tween(230), label = "view-switch-indicator")
+    Surface(modifier = modifier, color = Color(0xFF1E1814), shape = RoundedCornerShape(24.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF332922)), shadowElevation = 8.dp) {
+        Box(Modifier.padding(4.dp)) {
+            Box(Modifier.offset(x = animatedOffset).width(widths[selectedIndex]).height(34.dp)
+                .clip(RoundedCornerShape(18.dp)).background(Accent.copy(alpha = 0.19f))
+                .border(1.dp, Accent.copy(alpha = 0.16f), RoundedCornerShape(18.dp)))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                views.forEachIndexed { index, view ->
+                    val active = selected == view
+                    Box(Modifier.width(widths[index]).height(34.dp).clip(RoundedCornerShape(18.dp)).clickable {
+                        if (selected != view) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(view) }
+                    }, contentAlignment = Alignment.Center) {
+                        Text(labels[index], color = if (active) Color(0xFFFFA064) else TextMuted, fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, fontFamily = FontFamily.SansSerif)
+                    }
                 }
             }
         }
@@ -329,7 +322,8 @@ private fun Header(
                 DropdownMenu(
                     expanded = settingsExpanded,
                     onDismissRequest = { settingsExpanded = false },
-                    modifier = Modifier.background(Color(0xFF1E1814), RoundedCornerShape(15.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(15.dp))
+                        .background(Color(0xFF1E1814))
                         .border(1.dp, Color(0xFF332922), RoundedCornerShape(15.dp))
                 ) {
                     DropdownMenuItem(
