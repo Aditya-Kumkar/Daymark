@@ -523,10 +523,10 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
 
     Row(
         modifier.clip(RoundedCornerShape(6.dp))
-            .background(event.color.copy(alpha = 0.16f))
+             .background(event.color.copy(alpha = if (compact) 0.18f else 0.24f))
             .clickable(onClick = onClick)
     ) {
-        Box(Modifier.width(3.dp).fillMaxHeight().background(event.color))
+        Box(Modifier.width(4.dp).fillMaxHeight().background(event.color))
         Column(
             Modifier.weight(1f).padding(
                 start = if (compact) 5.dp else 8.dp,
