@@ -65,7 +65,8 @@ data class CalendarEvent(
     val start: LocalTime,
     val end: LocalTime,
     val color: Color,
-    val recurringDays: Set<Int> = emptySet()
+    val recurringDays: Set<Int> = emptySet(),
+    val room: String = ""
 )
 
 class MainActivity : ComponentActivity() {
@@ -86,7 +87,8 @@ private fun loadEvents(preferences: SharedPreferences): List<CalendarEvent> {
                 item.getLong("id"), item.getString("title"), LocalDate.parse(item.getString("date")),
                 LocalTime.parse(item.getString("start")), LocalTime.parse(item.getString("end")),
                 Color(item.getLong("color").toULong().toLong()),
-                (0 until (item.optJSONArray("days")?.length() ?: 0)).map { item.getJSONArray("days").getInt(it) }.toSet()
+                (0 until (item.optJSONArray("days")?.length() ?: 0)).map { item.getJSONArray("days").getInt(it) }.toSet(),
+                item.optString("room", "")
             )
         }
     }.getOrDefault(emptyList())
@@ -100,6 +102,7 @@ private fun saveEvents(preferences: SharedPreferences, events: List<CalendarEven
             put("start", event.start.format(timeFormat)); put("end", event.end.format(timeFormat))
             put("color", event.color.value.toLong())
             put("days", JSONArray().apply { event.recurringDays.sorted().forEach { put(it) } })
+            put("room", event.room)
         })
     }
     preferences.edit().putString("events", array.toString()).apply()
@@ -336,7 +339,8 @@ private fun Timeline(
                                 val top = HourHeight * (clippedStart / 60f)
                                 val height = (HourHeight * ((clippedEnd - clippedStart) / 60f)).minus(2.dp).coerceAtLeast(32.dp)
                                 EventCard(event, Modifier.offset(y = top).padding(start = 5.dp, end = 5.dp)
-                                    .fillMaxWidth().height(height), onClick = { onEventClick(event) })
+                                    .fillMaxWidth().height(height), showTime = view == CalendarView.DAY,
+                            onClick = { onEventClick(event) })
                             }
                         }
                         if (isToday && now.hour in StartHour until EndHour) {
@@ -466,7 +470,7 @@ private fun MonthGrid(
 }
 
 @Composable
-private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showTime: Boolean = true, onClick: () -> Unit) {
     Row(
         modifier.clip(RoundedCornerShape(6.dp))
             .background(event.color.copy(alpha = 0.16f))
@@ -476,9 +480,15 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, onCli
         Column(Modifier.weight(1f).padding(start = 7.dp, end = 6.dp, top = 6.dp, bottom = 5.dp)) {
             Text(event.title, color = TextMain, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, lineHeight = 13.sp)
-            Spacer(Modifier.height(3.dp))
-            Text("${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
-                color = TextMain.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            if (event.room.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(event.room, color = TextMuted, fontSize = 10.sp, maxLines = 1)
+            }
+            if (showTime) {
+                Spacer(Modifier.height(3.dp))
+                Text("${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
+                    color = TextMain.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }
