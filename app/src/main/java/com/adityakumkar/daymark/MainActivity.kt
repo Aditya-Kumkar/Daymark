@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -336,8 +337,13 @@ private fun Timeline(
             Column(Modifier.width(labelWidth).height(totalHeight).verticalScroll(vertical)) {
                 repeat(EndHour - StartHour) { index ->
                     Box(Modifier.height(HourHeight), contentAlignment = Alignment.TopStart) {
-                        Text(String.format(Locale.getDefault(), "%02d:00", StartHour + index),
-                            color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            String.format(Locale.getDefault(), "%02d:00", StartHour + index),
+                            color = TextMuted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.offset(y = (-8).dp)
+                        )
                     }
                 }
             }
@@ -512,17 +518,44 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
             .clickable(onClick = onClick)
     ) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(event.color))
-        Column(Modifier.weight(1f).padding(start = 7.dp, end = 6.dp, top = 6.dp, bottom = 5.dp)) {
-            Text(event.title, color = TextMain, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 2, lineHeight = 13.sp)
-            if (event.room.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(event.room, color = TextMuted, fontSize = 10.sp, maxLines = 1)
+        Column(
+            Modifier.weight(1f).padding(start = 8.dp, end = 7.dp, top = 6.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    event.title,
+                    color = TextMain,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = event.room.isBlank())
+                )
+                if (event.room.isNotBlank()) {
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        event.room,
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(0.8f)
+                    )
+                }
             }
             if (showTime) {
-                Spacer(Modifier.height(3.dp))
-                Text("${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
-                    color = TextMain.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    "${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
+                    color = TextMain.copy(alpha = 0.78f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
             }
         }
     }
