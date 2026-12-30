@@ -302,7 +302,7 @@ private fun Timeline(
     LaunchedEffect(dates, today) {
         if (today in dates) {
             // Keep the morning schedule in view by default; earlier slots remain reachable by scrolling up.
-            val morningOffset = with(density) { (HourHeight * (8 - StartHour)).roundToPx() }
+            val morningOffset = with(density) { (HourHeight * (8 - StartHour)).roundToPx() - 12.dp.roundToPx() }
             vertical.scrollTo(morningOffset.coerceAtLeast(0))
         }
     }
@@ -382,7 +382,7 @@ private fun Timeline(
                                 val top = HourHeight * (clippedStart / 60f)
                                 val height = (HourHeight * ((clippedEnd - clippedStart) / 60f)).minus(2.dp).coerceAtLeast(32.dp)
                                 EventCard(event, Modifier.offset(y = top).padding(start = 5.dp, end = 5.dp)
-                                    .fillMaxWidth().height(height), showTime = view == CalendarView.DAY,
+                                    .fillMaxWidth().height(height.coerceAtLeast(28.dp)), showTime = view == CalendarView.DAY,
                             compact = view == CalendarView.THREE_DAY,
                             onClick = { onEventClick(event) })
                             }
@@ -515,6 +515,10 @@ private fun MonthGrid(
 
 @Composable
 private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showTime: Boolean = true, compact: Boolean = false, onClick: () -> Unit) {
+    val durationMinutes = java.time.Duration.between(event.start, event.end).toMinutes()
+    val shortEvent = showTime && !compact && durationMinutes < 45
+    val tinyEvent = showTime && !compact && durationMinutes < 25
+
     Row(
         modifier.clip(RoundedCornerShape(6.dp))
             .background(event.color.copy(alpha = 0.16f))
@@ -524,10 +528,12 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
         Column(
             Modifier.weight(1f).padding(
                 start = if (compact) 6.dp else 8.dp,
-                end = if (compact) 5.dp else 7.dp,
-                top = 6.dp, bottom = 6.dp
+                end = if (compact) 5.dp else 8.dp,
+                top = if (shortEvent) 3.dp else 4.dp,
+                bottom = if (shortEvent) 3.dp else 4.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalAlignment = Alignment.Start
         ) {
             if (compact) {
                 Text(event.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -535,6 +541,26 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
                 if (event.room.isNotBlank()) {
                     Text(event.room, color = TextMuted, fontSize = 11.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
+                }
+            } else if (tinyEvent) {
+                // Very short events stay tappable, but only show the title until opened.
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                    Text(event.title, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else if (shortEvent) {
+                // 25–44 minute events use one centered row to avoid vertical clipping.
+                Row(Modifier.fillMaxWidth().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(event.title, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false))
+                    if (event.room.isNotBlank()) {
+                        Text(" · ${event.room}", color = TextMuted, fontSize = 11.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(" · ${event.start.format(timeFormat)}–${event.end.format(timeFormat)}",
+                        color = TextMain.copy(alpha = 0.76f), fontSize = 10.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -547,11 +573,11 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.8f))
                     }
                 }
-            }
-            if (showTime) {
-                Text("${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
-                    color = TextMain.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                    maxLines = 1)
+                if (showTime) {
+                    Text("${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
+                        color = TextMain.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 1)
+                }
             }
         }
     }
