@@ -170,10 +170,15 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 EventEditor(
                     initial = editing,
                     defaultDate = anchor,
+                    knownRooms = events.map { it.room }.filter { it.isNotBlank() }.distinct(),
+                    knownColors = events.associate { it.title.lowercase() to it.color },
                     onDismiss = { showEditor = false },
                     onSave = { event ->
-                        events = if (editing == null) events + event
-                            else events.map { if (it.id == event.id) event else it }
+                        val sameTitleColor = events.firstOrNull { it.title.equals(event.title, ignoreCase = true) }?.color
+                        val chosen = if (event.color == Color(0xFF8A795D) && sameTitleColor != null) sameTitleColor else event.color
+                        val saved = event.copy(color = chosen)
+                        events = if (editing == null) events + saved
+                            else events.map { if (it.id == saved.id) saved else it }
                         saveEvents(preferences, events)
                         showEditor = false
                     },
@@ -495,59 +500,108 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
 
 @Composable
 private fun EventEditor(
-    initial: CalendarEvent?, defaultDate: LocalDate, onDismiss: () -> Unit,
-    onSave: (CalendarEvent) -> Unit, onDelete: () -> Unit
+    initial: CalendarEvent?,
+    defaultDate: LocalDate,
+    knownRooms: List<String>,
+    knownColors: Map<String, Color>,
+    onDismiss: () -> Unit,
+    onSave: (CalendarEvent) -> Unit,
+    onDelete: () -> Unit
 ) {
+    val palette = listOf(
+        Color(0xFFC87955), Color(0xFF789078), Color(0xFF718CA8), Color(0xFFD0A45D),
+        Color(0xFF967AA8), Color(0xFF5D9A91), Color(0xFF788391), Color(0xFF9A8066)
+    )
     var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
+    var room by remember(initial) { mutableStateOf(initial?.room ?: "") }
     var dateText by remember(initial) { mutableStateOf((initial?.date ?: defaultDate).toString()) }
     var startText by remember(initial) { mutableStateOf(initial?.start?.format(timeFormat) ?: "09:00") }
     var endText by remember(initial) { mutableStateOf(initial?.end?.format(timeFormat) ?: "10:00") }
+    var selectedColor by remember(initial) { mutableStateOf(initial?.color ?: Color(0xFF8A795D)) }
+    var customHex by remember(initial) { mutableStateOf("") }
+    var showCustom by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val suggested = knownColors[title.trim().lowercase()]
+    val effectiveColor = if (initial == null && suggested != null && selectedColor == Color(0xFF8A795D)) suggested else selectedColor
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Panel,
-        title = { Text(if (initial == null) "New event" else "Edit event", color = TextMain) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Event title") }, singleLine = true)
-                OutlinedTextField(dateText, { dateText = it }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(startText, { startText = it }, label = { Text("Start") },
-                        singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(endText, { endText = it }, label = { Text("End") },
-                        singleLine = true, modifier = Modifier.weight(1f))
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Panel, contentColor = TextMain) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(if (initial == null) "New class" else "Edit class", color = TextMain,
+                fontFamily = FontFamily.Serif, fontSize = 23.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box {
+                    Box(Modifier.size(30.dp).clip(CircleShape).background(effectiveColor)
+                        .clickable { showCustom = !showCustom }, contentAlignment = Alignment.Center) {
+                        Text("+", color = Ink, fontWeight = FontWeight.Bold)
+                    }
                 }
-                Text("Use 24-hour time, for example 14:30.", color = TextMuted, fontSize = 11.sp)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                OutlinedTextField(title, { title = it }, modifier = Modifier.weight(1f),
+                    label = { Text("Class title") }, singleLine = true)
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val parsed = runCatching {
-                    val date = LocalDate.parse(dateText.trim())
-                    val start = LocalTime.parse(startText.trim(), timeFormat)
-                    val end = LocalTime.parse(endText.trim(), timeFormat)
-                    require(title.isNotBlank()) { "Enter an event title." }
-                    require(end.isAfter(start)) { "End time must be after start time." }
-                    Triple(date, start, end)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                palette.forEach { swatch ->
+                    Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape)
+                        .background(swatch)
+                        .then(if (effectiveColor == swatch) Modifier.border(2.dp, TextMain, CircleShape) else Modifier)
+                        .clickable { selectedColor = swatch })
                 }
-                if (parsed.isFailure) {
-                    error = parsed.exceptionOrNull()?.message ?: "Check the date and times."
-                } else {
-                    val (date, start, end) = parsed.getOrThrow()
-                    onSave(CalendarEvent(initial?.id ?: System.currentTimeMillis(), title.trim(), date,
-                        start, end, initial?.color ?: Color(0xFF8A795D), initial?.recurringDays ?: emptySet()))
+            }
+            if (showCustom) {
+                OutlinedTextField(customHex, { customHex = it }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Custom colour · hex") }, placeholder = { Text("#8A795D") }, singleLine = true)
+                TextButton(onClick = {
+                    val raw = customHex.trim().removePrefix("#")
+                    runCatching { Color(("FF" + raw).toLong(16)) }.onSuccess { selectedColor = it; showCustom = false }
+                        .onFailure { error = "Enter a valid 6-digit hex colour." }
+                }) { Text("Apply custom colour") }
+            }
+            OutlinedTextField(room, { room = it }, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Room / location") }, singleLine = true)
+            if (knownRooms.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    knownRooms.take(12).forEach { known ->
+                        SuggestionChip(onClick = { room = known }, label = { Text(known, fontSize = 11.sp) })
+                    }
                 }
-            }) { Text("Save") }
-        },
-        dismissButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            }
+            OutlinedTextField(dateText, { dateText = it }, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Date (YYYY-MM-DD)") }, singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(startText, { startText = it }, label = { Text("Start") },
+                    singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(endText, { endText = it }, label = { Text("End") },
+                    singleLine = true, modifier = Modifier.weight(1f))
+            }
+            Text("Use 24-hour time, e.g. 14:30.", color = TextMuted, fontSize = 11.sp)
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 if (initial != null) {
-                    IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "Delete event", tint = MaterialTheme.colorScheme.error) }
+                    IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "Delete class", tint = MaterialTheme.colorScheme.error) }
+                } else Spacer(Modifier.width(48.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Button(onClick = {
+                        val parsed = runCatching {
+                            val date = LocalDate.parse(dateText.trim())
+                            val start = LocalTime.parse(startText.trim(), timeFormat)
+                            val end = LocalTime.parse(endText.trim(), timeFormat)
+                            require(title.isNotBlank()) { "Enter a class title." }
+                            require(end.isAfter(start)) { "End time must be after start time." }
+                            Triple(date, start, end)
+                        }
+                        if (parsed.isFailure) error = parsed.exceptionOrNull()?.message ?: "Check the date and times."
+                        else {
+                            val (date, start, end) = parsed.getOrThrow()
+                            onSave(CalendarEvent(initial?.id ?: System.currentTimeMillis(), title.trim(), date,
+                                start, end, effectiveColor, initial?.recurringDays ?: emptySet(), room.trim()))
+                        }
+                    }) { Text("Save class") }
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         }
-    )
+    }
 }
