@@ -15,6 +15,12 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 
+private val ImportPanel = Color(0xFF211711)
+private val ImportPaper = Color(0xFFF5EBDD)
+private val ImportMuted = Color(0xFFA99B86)
+private val ImportAccent = Color(0xFFFF782E)
+private val ImportSage = Color(0xFF789078)
+
 private data class SlotMeeting(val day: Int, val start: String, val end: String)
 
 private fun meetingsForSlot(slot: String): List<SlotMeeting> {
@@ -64,7 +70,7 @@ private fun parseVtopClipboard(raw: String): List<CalendarEvent> {
     val output = mutableListOf<CalendarEvent>()
     val seen = mutableSetOf<String>()
     raw.lines().forEach { line ->
-        val slots = slotRegex.findAll(line.uppercase()).map { it.value }.distinct().filter { meetingsForSlot(it).isNotEmpty() }
+        val slots = slotRegex.findAll(line.uppercase()).map { it.value }.distinct().filter { meetingsForSlot(it).isNotEmpty() }.toList()
         if (slots.isEmpty()) return@forEach
         val columns = line.split('\t').map { it.trim() }.filter { it.isNotBlank() }
         val code = codeRegex.find(line.uppercase())?.value
@@ -89,15 +95,15 @@ fun VtopImportDialog(onDismiss: () -> Unit, onImport: (List<CalendarEvent>) -> U
     val parsed = remember(pasted) { parseVtopClipboard(pasted) }
     val clipboard = LocalClipboardManager.current
     AlertDialog(
-        onDismissRequest = onDismiss, containerColor = Panel,
-        title = { Column { Text("Import VTOP timetable", color = Paper, fontFamily = FontFamily.Serif); Text("VIT Vellore · paste copied timetable text", color = TextMuted, fontSize = 11.sp) } },
+        onDismissRequest = onDismiss, containerColor = ImportPanel,
+        title = { Column { Text("Import VTOP timetable", color = ImportPaper, fontFamily = FontFamily.Serif); Text("VIT Vellore · paste copied timetable text", color = ImportMuted, fontSize = 11.sp) } },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("In VTOP, select and copy the course/faculty timetable table, including its Slot column. Paste it here.", color = TextMuted, fontSize = 12.sp)
                 OutlinedButton(onClick = { pasted = clipboard.getText()?.text ?: pasted }, modifier = Modifier.fillMaxWidth()) { Text("Paste from clipboard") }
                 OutlinedTextField(pasted, { pasted = it }, modifier = Modifier.fillMaxWidth().height(150.dp), placeholder = { Text("Paste VTOP text here…") }, minLines = 5, maxLines = 8)
                 HorizontalDivider(color = Color(0xFF594333))
-                Text(if (pasted.isBlank()) "Waiting for timetable text" else if (parsed.isEmpty()) "No supported VIT slot codes found. Include the Slot column when copying." else "${parsed.size} class meetings detected", color = if (parsed.isEmpty()) TextMuted else Sage, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(if (pasted.isBlank()) "Waiting for timetable text" else if (parsed.isEmpty()) "No supported VIT slot codes found. Include the Slot column when copying." else "${parsed.size} class meetings detected", color = if (parsed.isEmpty()) TextMuted else ImportSage, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 parsed.take(10).forEach { event ->
                     Column { Text(event.title, color = Paper, fontSize = 12.sp); Text("${DayOfWeek.of(event.recurringDays.first()).name} · ${event.start}–${event.end}", color = TextMuted, fontSize = 10.sp) }
                 }
@@ -105,7 +111,7 @@ fun VtopImportDialog(onDismiss: () -> Unit, onImport: (List<CalendarEvent>) -> U
                 Text("Classes repeat weekly and stay on this device. Review the preview before importing.", color = TextMuted, fontSize = 10.sp)
             }
         },
-        confirmButton = { TextButton(onClick = { onImport(parsed) }, enabled = parsed.isNotEmpty()) { Text("Import ${parsed.size} meetings", color = Accent) } },
+        confirmButton = { TextButton(onClick = { onImport(parsed) }, enabled = parsed.isNotEmpty()) { Text("Import ${parsed.size} meetings", color = ImportAccent) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) } }
     )
 }
