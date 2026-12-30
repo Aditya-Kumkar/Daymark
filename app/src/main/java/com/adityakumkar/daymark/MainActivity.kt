@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,7 +92,9 @@ private fun loadEvents(preferences: SharedPreferences): List<CalendarEvent> {
             CalendarEvent(
                 item.getLong("id"), item.getString("title"), LocalDate.parse(item.getString("date")),
                 LocalTime.parse(item.getString("start")), LocalTime.parse(item.getString("end")),
-                Color(item.getLong("color").toULong().toLong()),
+                // New files store standard ARGB. Keep a legacy fallback for earlier builds.
+                if (item.has("colorArgb")) Color(item.getInt("colorArgb"))
+                else Color(item.getLong("color").toULong().toLong()),
                 (0 until (item.optJSONArray("days")?.length() ?: 0)).map { item.getJSONArray("days").getInt(it) }.toSet(),
                 item.optString("room", "")
             )
@@ -105,7 +108,8 @@ private fun saveEvents(preferences: SharedPreferences, events: List<CalendarEven
         array.put(JSONObject().apply {
             put("id", event.id); put("title", event.title); put("date", event.date.toString())
             put("start", event.start.format(timeFormat)); put("end", event.end.format(timeFormat))
-            put("color", event.color.value.toLong())
+            // Persist portable ARGB rather than Compose's internal packed colour representation.
+            put("colorArgb", event.color.toArgb())
             put("days", JSONArray().apply { event.recurringDays.sorted().forEach { put(it) } })
             put("room", event.room)
         })
