@@ -190,7 +190,8 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         val sameTitleColor = events.firstOrNull { it.title.equals(event.title, ignoreCase = true) }?.color
                         val chosen = if (event.color == Color(0xFF8A795D) && sameTitleColor != null) sameTitleColor else event.color
                         val saved = event.copy(color = chosen)
-                        events = if (editing == null) {
+                        val isExistingEvent = events.any { it.id == saved.id }
+                        events = if (!isExistingEvent) {
                             (events + saved).map { existing ->
                                 if (existing.title.equals(saved.title, ignoreCase = true)) existing.copy(color = saved.color) else existing
                             }
