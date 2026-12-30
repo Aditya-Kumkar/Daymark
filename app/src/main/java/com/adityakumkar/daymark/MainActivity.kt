@@ -762,7 +762,11 @@ private fun EventEditor(
                         if (title.isBlank()) error = "Enter a class title."
                         else if (!end.isAfter(start)) error = "End time must be after start time."
                         else onSave(CalendarEvent(initial?.id ?: System.currentTimeMillis(), title.trim(), date,
-                            start, end, effectiveColor, initial?.recurringDays ?: emptySet(), room.trim()))
+                            start, end, effectiveColor, initial?.recurringDays ?: emptySet(), room.trim(),
+                            initial?.serialNumber ?: "", initial?.classGroup ?: "", initial?.courseCode ?: "",
+                            initial?.credits ?: "", initial?.category ?: "", initial?.courseOption ?: "",
+                            initial?.classId ?: "", initial?.faculty ?: "", initial?.registeredAt ?: "",
+                            initial?.attendance ?: "", initial?.statusRef ?: ""))
                     }, shape = RoundedCornerShape(16.dp)) { Text("Save class") }
                 }
             }
