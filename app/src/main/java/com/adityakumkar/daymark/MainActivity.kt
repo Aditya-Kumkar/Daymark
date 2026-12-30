@@ -203,7 +203,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         }
                     }
                 }) {
-                Header(anchor, calendarView, userName, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true })
+                Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true })
                 if (calendarView == CalendarView.MONTH) MonthGrid(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
                 else if (calendarView == CalendarView.WEEK) WeekOverview(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
                 else Timeline(dates, events, now, calendarView, nextJumpEventId, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true })
@@ -315,6 +315,7 @@ private fun Header(
     anchor: LocalDate,
     view: CalendarView,
     userName: String,
+    onUserNameChange: (String) -> Unit,
     onDateJump: (LocalDate) -> Unit,
     onToday: () -> Unit,
     onImport: () -> Unit,
@@ -322,6 +323,8 @@ private fun Header(
 ) {
     var settingsExpanded by remember { mutableStateOf(false) }
     var datePickerOpen by remember { mutableStateOf(false) }
+    var nameDialogOpen by remember { mutableStateOf(false) }
+    var editedName by remember(userName) { mutableStateOf(userName) }
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 5.dp)) {
         val greeting = when (LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
         Text("$greeting, $userName", color = TextMuted, fontSize = 12.sp, fontFamily = FontFamily.SansSerif,
@@ -355,6 +358,12 @@ private fun Header(
                         leadingIcon = { Icon(Icons.Default.FileUpload, null, modifier = Modifier.size(18.dp)) }
                     )
                     DropdownMenuItem(
+                        text = { Text("Set greeting name", fontFamily = FontFamily.SansSerif, fontSize = 13.sp) },
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp),
+                        onClick = { settingsExpanded = false; nameDialogOpen = true },
+                        leadingIcon = { Icon(Icons.Default.Check, null, modifier = Modifier.size(18.dp)) }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Copy weekday to Saturday", fontFamily = FontFamily.SansSerif, fontSize = 13.sp) },
                         contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp),
                         onClick = { settingsExpanded = false; onCopySaturday() },
@@ -363,6 +372,14 @@ private fun Header(
                 }
             }
         }
+    }
+    if (nameDialogOpen) {
+        AlertDialog(onDismissRequest = { nameDialogOpen = false }, containerColor = Panel,
+            title = { Text("Greeting name", color = TextMain) },
+            text = { OutlinedTextField(editedName, { editedName = it }, singleLine = true, placeholder = { Text("Your name") }) },
+            confirmButton = { TextButton(onClick = { if (editedName.isNotBlank()) onUserNameChange(editedName.trim()); nameDialogOpen = false }) { Text("Save", color = Accent) } },
+            dismissButton = { TextButton(onClick = { nameDialogOpen = false }) { Text("Cancel", color = TextMuted) } }
+        )
     }
     if (datePickerOpen) {
         val state = rememberDatePickerState(initialSelectedDateMillis =
