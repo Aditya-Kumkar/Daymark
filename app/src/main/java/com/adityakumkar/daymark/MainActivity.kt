@@ -381,8 +381,10 @@ private fun Timeline(
                                 val clippedEnd = (startMinutes + duration).coerceAtMost((EndHour - StartHour) * 60)
                                 val top = HourHeight * (clippedStart / 60f)
                                 val height = (HourHeight * ((clippedEnd - clippedStart) / 60f)).minus(2.dp).coerceAtLeast(32.dp)
-                                EventCard(event, Modifier.offset(y = top).padding(start = 5.dp, end = 5.dp)
-                                    .fillMaxWidth().height(height.coerceAtLeast(28.dp)), showTime = view == CalendarView.DAY,
+                                EventCard(event, Modifier.offset(y = top).padding(
+                                    start = if (view == CalendarView.THREE_DAY) 3.dp else 5.dp,
+                                    end = if (view == CalendarView.THREE_DAY) 3.dp else 5.dp
+                                ).fillMaxWidth().height(height.coerceAtLeast(28.dp)), showTime = view == CalendarView.DAY,
                             compact = view == CalendarView.THREE_DAY,
                             onClick = { onEventClick(event) })
                             }
@@ -527,17 +529,17 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
         Box(Modifier.width(3.dp).fillMaxHeight().background(event.color))
         Column(
             Modifier.weight(1f).padding(
-                start = if (compact) 6.dp else 8.dp,
-                end = if (compact) 5.dp else 8.dp,
-                top = if (shortEvent) 3.dp else 4.dp,
-                bottom = if (shortEvent) 3.dp else 4.dp
+                start = if (compact) 5.dp else 8.dp,
+                end = if (compact) 4.dp else 8.dp,
+                top = if (compact || shortEvent) 3.dp else 4.dp,
+                bottom = if (compact || shortEvent) 3.dp else 4.dp
             ),
             verticalArrangement = Arrangement.spacedBy(2.dp),
             horizontalAlignment = Alignment.Start
         ) {
             if (compact) {
                 Text(event.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                 if (event.room.isNotBlank()) {
                     Text(event.room, color = TextMuted, fontSize = 11.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
