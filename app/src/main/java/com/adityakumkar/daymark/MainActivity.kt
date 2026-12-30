@@ -413,6 +413,7 @@ private fun Timeline(
 ) {
     val vertical = rememberScrollState()
     val horizontal = rememberScrollState()
+    val gestureScope = rememberCoroutineScope()
     var pulseEventId by remember { mutableStateOf<Long?>(null) }
     val today = LocalDate.now()
     val nextClass = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
@@ -508,11 +509,11 @@ private fun Timeline(
                                 val curve = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                                 onSwipe(direction)
                                 onDragOffset(if (direction > 0) -width else width)
-                                launch {
+                                gestureScope.launch {
                                     animate(initialValue = if (direction > 0) -width else width, targetValue = 0f, animationSpec = tween(240, easing = curve)) { value, _ -> onDragOffset(value) }
                                 }
                             } else if (horizontal) {
-                                launch { animate(initialValue = dx * 0.92f, targetValue = 0f, animationSpec = tween(180, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { value, _ -> onDragOffset(value) } }
+                                gestureScope.launch { animate(initialValue = dx * 0.92f, targetValue = 0f, animationSpec = tween(180, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { value, _ -> onDragOffset(value) } }
                             }
                         }
                     }
