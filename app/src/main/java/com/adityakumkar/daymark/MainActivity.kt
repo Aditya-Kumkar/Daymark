@@ -88,7 +88,11 @@ private fun DaymarkApp() {
         onSurface = TextMain
     )) {
         Box(Modifier.fillMaxSize().background(Ink)) {
-            Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp)
+            ) {
                 Header(anchor, onPrevious = { anchor = anchor.minusDays(3) },
                     onNext = { anchor = anchor.plusDays(3) },
                     onToday = { anchor = LocalDate.now() })
@@ -98,7 +102,10 @@ private fun DaymarkApp() {
                 onClick = { },
                 containerColor = Accent,
                 contentColor = Ink,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 20.dp, bottom = 20.dp)
             ) { Icon(Icons.Default.Add, contentDescription = "Add event") }
         }
     }
@@ -112,7 +119,7 @@ private fun Header(
     onToday: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 14.dp)
+        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
