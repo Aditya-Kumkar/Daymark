@@ -162,6 +162,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)
             ) {
                 Header(anchor, calendarView,
+                    onDateJump = { date -> anchor = date },
                     onViewChange = { next -> calendarView = next },
                     onToday = { anchor = LocalDate.now() },
                     onImport = { showImport = true },
@@ -256,6 +257,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
 private fun Header(
     anchor: LocalDate,
     view: CalendarView,
+    onDateJump: (LocalDate) -> Unit,
     onViewChange: (CalendarView) -> Unit,
     onToday: () -> Unit,
     onImport: () -> Unit,
@@ -308,7 +310,7 @@ private fun Header(
             anchor.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
         DatePickerDialog(onDismissRequest = { datePickerOpen = false }, confirmButton = {
             TextButton(onClick = {
-                state.selectedDateMillis?.let { onViewChange(CalendarView.DAY) }
+                state.selectedDateMillis?.let { onDateJump(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
                 datePickerOpen = false
             }) { Text("Open day") }
         }, dismissButton = { TextButton(onClick = { datePickerOpen = false }) { Text("Cancel") } }) {
