@@ -72,7 +72,11 @@ data class CalendarEvent(
     val end: LocalTime,
     val color: Color,
     val recurringDays: Set<Int> = emptySet(),
-    val room: String = ""
+    val room: String = "",
+    val serialNumber: String = "", val classGroup: String = "", val courseCode: String = "",
+    val credits: String = "", val category: String = "", val courseOption: String = "",
+    val classId: String = "", val faculty: String = "", val registeredAt: String = "",
+    val attendance: String = "", val statusRef: String = ""
 )
 
 class MainActivity : ComponentActivity() {
@@ -96,7 +100,11 @@ private fun loadEvents(preferences: SharedPreferences): List<CalendarEvent> {
                 if (item.has("colorArgb")) Color(item.getInt("colorArgb"))
                 else Color(item.getLong("color").toULong().toLong()),
                 (0 until (item.optJSONArray("days")?.length() ?: 0)).map { item.getJSONArray("days").getInt(it) }.toSet(),
-                item.optString("room", "")
+                item.optString("room", ""), item.optString("serialNumber", ""),
+                item.optString("classGroup", ""), item.optString("courseCode", ""), item.optString("credits", ""),
+                item.optString("category", ""), item.optString("courseOption", ""), item.optString("classId", ""),
+                item.optString("faculty", ""), item.optString("registeredAt", ""), item.optString("attendance", ""),
+                item.optString("statusRef", "")
             )
         }
     }.getOrDefault(emptyList())
@@ -112,6 +120,10 @@ private fun saveEvents(preferences: SharedPreferences, events: List<CalendarEven
             put("colorArgb", event.color.toArgb())
             put("days", JSONArray().apply { event.recurringDays.sorted().forEach { put(it) } })
             put("room", event.room)
+            put("serialNumber", event.serialNumber); put("classGroup", event.classGroup)
+            put("courseCode", event.courseCode); put("credits", event.credits); put("category", event.category)
+            put("courseOption", event.courseOption); put("classId", event.classId); put("faculty", event.faculty)
+            put("registeredAt", event.registeredAt); put("attendance", event.attendance); put("statusRef", event.statusRef)
         })
     }
     preferences.edit().putString("events", array.toString()).apply()
@@ -125,6 +137,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var editing by remember { mutableStateOf<CalendarEvent?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var showImport by remember { mutableStateOf(false) }
+    var showCopySaturday by remember { mutableStateOf(false) }
     var calendarView by remember { mutableStateOf(CalendarView.THREE_DAY) }
 
     LaunchedEffect(Unit) {
@@ -151,7 +164,8 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 Header(anchor, calendarView,
                     onViewChange = { next -> calendarView = next },
                     onToday = { anchor = LocalDate.now() },
-                    onImport = { showImport = true })
+                    onImport = { showImport = true },
+                    onCopySaturday = { showCopySaturday = true })
                 if (calendarView == CalendarView.MONTH) {
                     MonthGrid(anchor, events, onDayClick = { date ->
                         anchor = date
@@ -213,6 +227,17 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     }
                 )
             }
+            if (showCopySaturday) {
+                CopySaturdayDialog(onDismiss = { showCopySaturday = false }, onCopy = { sourceDay, saturday ->
+                    val source = events.filter { it.recurringDays.contains(sourceDay) ||
+                        (it.recurringDays.isEmpty() && it.date.dayOfWeek.value == sourceDay) }
+                    val copies = source.map { it.copy(id = System.nanoTime() + it.id, date = saturday, recurringDays = emptySet()) }
+                        .filterNot { copy -> events.any { it.date == saturday && it.title.equals(copy.title, true) && it.start == copy.start && it.end == copy.end } }
+                    events = events + copies
+                    saveEvents(preferences, events)
+                    anchor = saturday; calendarView = CalendarView.DAY; showCopySaturday = false
+                })
+            }
             if (showImport) {
                 VtopImportDialog(onDismiss = { showImport = false }, onImport = { imported ->
                     val existing = events.map { listOf(it.title, it.start, it.end, it.recurringDays).joinToString("|") }.toSet()
@@ -232,7 +257,8 @@ private fun Header(
     view: CalendarView,
     onViewChange: (CalendarView) -> Unit,
     onToday: () -> Unit,
-    onImport: () -> Unit
+    onImport: () -> Unit,
+    onCopySaturday: () -> Unit
 ) {
     var settingsExpanded by remember { mutableStateOf(false) }
     var viewExpanded by remember { mutableStateOf(false) }
@@ -252,6 +278,9 @@ private fun Header(
                         settingsExpanded = false
                         onImport()
                     }, leadingIcon = { Icon(Icons.Default.FileUpload, null) })
+                    DropdownMenuItem(text = { Text("Copy weekday to Saturday") }, onClick = {
+                        settingsExpanded = false; onCopySaturday()
+                    }, leadingIcon = { Icon(Icons.Default.Event, null) })
                 }
             }
         }
@@ -773,5 +802,34 @@ private fun EventEditor(
             },
             dismissButton = { TextButton(onClick = { timeTarget = null }) { Text("Cancel") } }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CopySaturdayDialog(onDismiss: () -> Unit, onCopy: (Int, LocalDate) -> Unit) {
+    val weekdays = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
+    var sourceDay by remember { mutableIntStateOf(1) }
+    val today = LocalDate.now()
+    var saturday by remember { mutableStateOf(today.plusDays(((6 - today.dayOfWeek.value + 7) % 7).let { if (it == 0) 7 else it }.toLong())) }
+    var expanded by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onDismiss, containerColor = Panel,
+        title = { Text("Copy schedule to Saturday", color = TextMain, fontFamily = FontFamily.Serif) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Choose a weekday and a working Saturday. This creates independent, one-off class copies; the original day is untouched.", color = TextMuted, fontSize = 12.sp)
+            Box { OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Copy " + weekdays[sourceDay - 1], color = TextMain) }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) { weekdays.forEachIndexed { i, day -> DropdownMenuItem(text = { Text(day) }, onClick = { sourceDay = i + 1; expanded = false }) } }
+            }
+            OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) { Text("Saturday: " + saturday.format(DateTimeFormatter.ofPattern("dd MMM yyyy")), color = TextMain) }
+        } },
+        confirmButton = { TextButton(onClick = { onCopy(sourceDay, saturday) }) { Text("Copy schedule", color = Accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) } }
+    )
+    if (showDatePicker) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = saturday.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(onDismissRequest = { showDatePicker = false },
+            confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let { val picked = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate(); if (picked.dayOfWeek.value == 6) saturday = picked }; showDatePicker = false }) { Text("Set Saturday") } },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }) { DatePicker(state = state, showModeToggle = false) }
     }
 }
