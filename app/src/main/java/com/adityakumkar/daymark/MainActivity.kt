@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -175,6 +176,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)
                 .graphicsLayer { translationX = swipeOffset.value; alpha = (1f - kotlin.math.abs(swipeOffset.value) / size.width.coerceAtLeast(1f) * 0.65f).coerceIn(0.35f, 1f) }
                 .pointerInput(calendarView) {
+                    val animationScope = this
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val sx = down.position.x; val sy = down.position.y; val started = System.currentTimeMillis()
@@ -187,22 +189,24 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                                 if (kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5f) locked = true
                                 else if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) vertical = true
                             }
-                            if (locked) { change.consume(); swipeOffset.snapTo(dx * 0.72f) }
+                            if (locked) { change.consume(); animationScope.launch { swipeOffset.snapTo(dx * 0.72f) } }
                             if (!change.pressed) {
                                 done = true
                                 val elapsed = System.currentTimeMillis() - started
                                 val curve = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                                 if (locked && (kotlin.math.abs(dx) >= 55f || (kotlin.math.abs(dx) >= 30f && elapsed < 250L))) {
                                     val direction = if (dx < 0f) 1L else -1L; val sign = if (dx < 0f) -1f else 1f
-                                    swipeOffset.animateTo(sign * size.width, tween(310, easing = curve))
-                                    anchor = when (calendarView) { CalendarView.DAY -> currentAnchor.plusDays(direction); CalendarView.THREE_DAY -> currentAnchor.plusDays(direction * 3); CalendarView.WEEK -> currentAnchor.plusDays(direction * 7); CalendarView.MONTH -> currentAnchor.plusMonths(direction) }
-                                    swipeOffset.snapTo(-sign * size.width)
-                                    swipeOffset.animateTo(0f, tween(310, easing = curve))
-                                } else if (locked) swipeOffset.animateTo(0f, tween(200, easing = curve))
+                                    animationScope.launch {
+                                        swipeOffset.animateTo(sign * size.width, tween(310, easing = curve))
+                                        anchor = when (calendarView) { CalendarView.DAY -> currentAnchor.plusDays(direction); CalendarView.THREE_DAY -> currentAnchor.plusDays(direction * 3); CalendarView.WEEK -> currentAnchor.plusDays(direction * 7); CalendarView.MONTH -> currentAnchor.plusMonths(direction) }
+                                        swipeOffset.snapTo(-sign * size.width)
+                                        swipeOffset.animateTo(0f, tween(310, easing = curve))
+                                    }
+                                } else if (locked) animationScope.launch { swipeOffset.animateTo(0f, tween(200, easing = curve)) }
                             }
                         }
                     }
-                }) {
+                }                }) {
                 Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true })
                 if (calendarView == CalendarView.MONTH) MonthGrid(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
                 else if (calendarView == CalendarView.WEEK) WeekOverview(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
