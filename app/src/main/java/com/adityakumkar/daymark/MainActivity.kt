@@ -154,6 +154,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var nextJumpEventId by remember { mutableStateOf<Long?>(null) }
     val currentAnchor by rememberUpdatedState(anchor)
     val swipeOffset = remember { Animatable(0f) }
+    val gestureScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         while (true) { now = LocalTime.now(); delay(60_000) }
@@ -176,7 +177,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)
                 .graphicsLayer { translationX = swipeOffset.value; alpha = (1f - kotlin.math.abs(swipeOffset.value) / size.width.coerceAtLeast(1f) * 0.65f).coerceIn(0.35f, 1f) }
                 .pointerInput(calendarView) {
-                    val animationScope = this
+                    val viewportWidth = size.width.toFloat()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val sx = down.position.x; val sy = down.position.y; val started = System.currentTimeMillis()
@@ -189,7 +190,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                                 if (kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5f) locked = true
                                 else if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) vertical = true
                             }
-                            if (locked) { change.consume(); animationScope.launch { swipeOffset.snapTo(dx * 0.72f) } }
+                            if (locked) { change.consume(); gestureScope.launch { swipeOffset.snapTo(dx * 0.72f) } }
                             if (!change.pressed) {
                                 done = true
                                 val elapsed = System.currentTimeMillis() - started
@@ -199,14 +200,14 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                                     animationScope.launch {
                                         swipeOffset.animateTo(sign * size.width, tween(310, easing = curve))
                                         anchor = when (calendarView) { CalendarView.DAY -> currentAnchor.plusDays(direction); CalendarView.THREE_DAY -> currentAnchor.plusDays(direction * 3); CalendarView.WEEK -> currentAnchor.plusDays(direction * 7); CalendarView.MONTH -> currentAnchor.plusMonths(direction) }
-                                        swipeOffset.snapTo(-sign * size.width)
+                                        swipeOffset.snapTo(-sign * viewportWidth)
                                         swipeOffset.animateTo(0f, tween(310, easing = curve))
                                     }
-                                } else if (locked) animationScope.launch { swipeOffset.animateTo(0f, tween(200, easing = curve)) }
+                                } else if (locked) gestureScope.launch { swipeOffset.animateTo(0f, tween(200, easing = curve)) }
                             }
                         }
                     }
-                }                }) {
+                }) {
                 Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true })
                 if (calendarView == CalendarView.MONTH) MonthGrid(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
                 else if (calendarView == CalendarView.WEEK) WeekOverview(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
