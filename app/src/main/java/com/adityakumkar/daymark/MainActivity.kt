@@ -525,11 +525,20 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
         Color(0xFFC87955)
     } else event.color
 
+    // Pre-compose the tint into an opaque surface instead of stacking translucent
+    // background modifiers. This makes every saved palette colour visibly distinct.
+    val baseSurface = Color(0xFF30241C)
+    val tintAmount = if (compact) 0.30f else 0.26f
+    val cardSurface = Color(
+        red = baseSurface.red * (1f - tintAmount) + displayColor.red * tintAmount,
+        green = baseSurface.green * (1f - tintAmount) + displayColor.green * tintAmount,
+        blue = baseSurface.blue * (1f - tintAmount) + displayColor.blue * tintAmount,
+        alpha = 1f
+    )
+
     Box(
         modifier.clip(RoundedCornerShape(8.dp))
-            // Stable opaque base guarantees visibility; selected colour is a translucent tint above it.
-            .background(Color(0xFF30241C))
-            .background(displayColor.copy(alpha = if (compact) 0.18f else 0.16f))
+            .background(cardSurface)
             .clickable(onClick = onClick)
     ) {
         // Separate overlay avoids Row fillMaxHeight measurement/clipping differences.
