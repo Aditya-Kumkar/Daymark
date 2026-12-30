@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -38,12 +40,13 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val Ink = Color(0xFF0B0D14)
-private val Panel = Color(0xFF151925)
-private val TextMain = Color(0xFFF2F4FA)
-private val TextMuted = Color(0xFF8992A6)
-private val Accent = Color(0xFF9B8CFF)
-private val NowColor = Color(0xFFFF6B78)
+private val Ink = Color(0xFF100D0B)
+private val Panel = Color(0xFF211711)
+private val TextMain = Color(0xFFF5EBDD)
+private val TextMuted = Color(0xFFA99B86)
+private val Accent = Color(0xFFFF782E)
+private val NowColor = Color(0xFFFFA16B)
+private val Sage = Color(0xFF789078)
 private val HourHeight = 68.dp
 private const val StartHour = 6
 private const val EndHour = 24
@@ -55,7 +58,8 @@ data class CalendarEvent(
     val date: LocalDate,
     val start: LocalTime,
     val end: LocalTime,
-    val color: Color
+    val color: Color,
+    val recurringDays: Set<Int> = emptySet()
 )
 
 class MainActivity : ComponentActivity() {
@@ -75,7 +79,8 @@ private fun loadEvents(preferences: SharedPreferences): List<CalendarEvent> {
             CalendarEvent(
                 item.getLong("id"), item.getString("title"), LocalDate.parse(item.getString("date")),
                 LocalTime.parse(item.getString("start")), LocalTime.parse(item.getString("end")),
-                Color(item.getLong("color").toULong().toLong())
+                Color(item.getLong("color").toULong().toLong()),
+                (0 until (item.optJSONArray("days")?.length() ?: 0)).map { item.getJSONArray("days").getInt(it) }.toSet()
             )
         }
     }.getOrDefault(emptyList())
@@ -88,6 +93,7 @@ private fun saveEvents(preferences: SharedPreferences, events: List<CalendarEven
             put("id", event.id); put("title", event.title); put("date", event.date.toString())
             put("start", event.start.format(timeFormat)); put("end", event.end.format(timeFormat))
             put("color", event.color.value.toLong())
+            put("days", JSONArray().apply { event.recurringDays.sorted().forEach { put(it) } })
         })
     }
     preferences.edit().putString("events", array.toString()).apply()
@@ -100,6 +106,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var events by remember { mutableStateOf(loadEvents(preferences)) }
     var editing by remember { mutableStateOf<CalendarEvent?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var showImport by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) { now = LocalTime.now(); delay(30_000) }
@@ -116,7 +123,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
             ) {
                 Header(anchor, onPrevious = { anchor = anchor.minusDays(3) },
                     onNext = { anchor = anchor.plusDays(3) },
-                    onToday = { anchor = LocalDate.now() })
+                    onToday = { anchor = LocalDate.now() }, onImport = { showImport = true })
                 Timeline(dates, events, now, onEventClick = {
                     editing = it; showEditor = true
                 })
@@ -145,22 +152,30 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     }
                 )
             }
+            if (showImport) {
+                VtopImportDialog(onDismiss = { showImport = false }, onImport = { imported ->
+                    val existing = events.map { listOf(it.title, it.start, it.end, it.recurringDays).joinToString("|") }.toSet()
+                    val fresh = imported.filter { listOf(it.title, it.start, it.end, it.recurringDays).joinToString("|") !in existing }
+                    events = events + fresh
+                    saveEvents(preferences, events)
+                    showImport = false
+                })
+            }
         }
     }
 }
 
 @Composable
-private fun Header(anchor: LocalDate, onPrevious: () -> Unit, onNext: () -> Unit, onToday: () -> Unit) {
+private fun Header(anchor: LocalDate, onPrevious: () -> Unit, onNext: () -> Unit, onToday: () -> Unit, onImport: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("DAYMARK", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Text(anchor.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
-                    color = TextMain, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                    color = TextMain, fontSize = 27.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Serif)
             }
-            Icon(Icons.Default.Event, contentDescription = "Local calendar", tint = TextMuted)
-            Spacer(Modifier.width(8.dp))
-            Text("LOCAL", color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp)
+            IconButton(onClick = onImport) { Icon(Icons.Default.FileUpload, contentDescription = "Import VTOP timetable", tint = Accent) }
+            Text("IMPORT", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.sp)
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -230,7 +245,7 @@ private fun Timeline(
                                 }
                             }
                         }
-                        events.filter { it.date == date }.forEach { event ->
+                        events.filter { it.date == date || (!date.isBefore(it.date) && it.recurringDays.contains(date.dayOfWeek.value)) }.forEach { event ->
                             val startMinutes = event.start.hour * 60 + event.start.minute - StartHour * 60
                             val duration = (event.end.hour * 60 + event.end.minute) -
                                 (event.start.hour * 60 + event.start.minute)
@@ -316,7 +331,7 @@ private fun EventEditor(
                 } else {
                     val (date, start, end) = parsed.getOrThrow()
                     onSave(CalendarEvent(initial?.id ?: System.currentTimeMillis(), title.trim(), date,
-                        start, end, initial?.color ?: Color(0xFF398E9B)))
+                        start, end, initial?.color ?: Color(0xFF8A795D), initial?.recurringDays ?: emptySet()))
                 }
             }) { Text("Save") }
         },
