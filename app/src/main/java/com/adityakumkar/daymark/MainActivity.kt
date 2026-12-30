@@ -525,15 +525,16 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
         Color(0xFFC87955)
     } else event.color
 
-    Row(
-        modifier.clip(RoundedCornerShape(6.dp))
-             .background(Panel.copy(alpha = if (compact) 0.92f else 0.98f))
+    Box(
+        modifier.clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF30241C))
             .clickable(onClick = onClick)
     ) {
-        Box(Modifier.width(4.dp).fillMaxHeight().background(displayColor))
+        // Separate overlay avoids Row fillMaxHeight measurement/clipping differences.
+        Box(Modifier.align(Alignment.CenterStart).width(4.dp).fillMaxHeight().background(displayColor))
         Column(
-            Modifier.weight(1f).padding(
-                start = if (compact) 5.dp else 8.dp,
+            Modifier.fillMaxSize().padding(
+                start = if (compact) 11.dp else 14.dp,
                 end = if (compact) 4.dp else 8.dp,
                 top = if (compact || shortEvent) 3.dp else 4.dp,
                 bottom = if (compact || shortEvent) 3.dp else 4.dp
