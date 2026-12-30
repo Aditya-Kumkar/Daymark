@@ -269,16 +269,11 @@ private fun Timeline(
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val dayWidth = if (view == CalendarView.DAY) (maxWidth - labelWidth) else 98.dp
     val density = LocalDensity.current
-    LaunchedEffect(dates, today, maxHeight) {
+    LaunchedEffect(dates, today) {
         if (today in dates) {
-            val current = LocalTime.now()
-            val nextClass = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
-                .filter { it.start >= current }.minByOrNull { it.start }
-            val targetTime = nextClass?.start ?: current
-            val hourOffset = (targetTime.hour * 60 + targetTime.minute - StartHour * 60).coerceAtLeast(0)
-            val target = with(density) { (HourHeight * (hourOffset / 60f)).roundToPx() }
-            val viewport = with(density) { maxHeight.roundToPx() }
-            vertical.scrollTo((target - viewport / 3).coerceAtLeast(0))
+            // Keep the morning schedule in view by default; earlier slots remain reachable by scrolling up.
+            val morningOffset = with(density) { (HourHeight * (8 - StartHour)).roundToPx() }
+            vertical.scrollTo(morningOffset.coerceAtLeast(0))
         }
     }
     Column(Modifier.fillMaxSize()) {
