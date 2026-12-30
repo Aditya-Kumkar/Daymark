@@ -76,7 +76,7 @@ private fun parseVtopClipboard(raw: String): List<CalendarEvent> {
                 id = key.hashCode().toLong() xor System.nanoTime(),
                 title = if (title == "Imported class") "Imported class · $slot" else title,
                 date = LocalDate.now(), start = LocalTime.parse(meeting.start), end = LocalTime.parse(meeting.end),
-                color = Sage, recurringDays = setOf(meeting.day)
+                color = Color(0xFF789078), recurringDays = setOf(meeting.day)
             )
         } }
     }
