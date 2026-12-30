@@ -245,7 +245,7 @@ private fun Timeline(
                                 }
                             }
                         }
-                        events.filter { it.date == date || (!date.isBefore(it.date) && it.recurringDays.contains(date.dayOfWeek.value)) }.forEach { event ->
+                        events.filter { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }.forEach { event ->
                             val startMinutes = event.start.hour * 60 + event.start.minute - StartHour * 60
                             val duration = (event.end.hour * 60 + event.end.minute) -
                                 (event.start.hour * 60 + event.start.minute)
