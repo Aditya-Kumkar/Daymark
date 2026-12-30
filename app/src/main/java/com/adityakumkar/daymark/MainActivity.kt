@@ -329,6 +329,8 @@ private fun Timeline(
     val vertical = rememberScrollState()
     val horizontal = rememberScrollState()
     val today = LocalDate.now()
+    val nextClass = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
+        .filter { it.end > now }.minByOrNull { it.start }
     val labelWidth = 48.dp
     val totalHeight = HourHeight * (EndHour - StartHour)
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -429,6 +431,9 @@ private fun Timeline(
                                     end = if (view == CalendarView.THREE_DAY) 3.dp else 5.dp
                                 ).fillMaxWidth().height(height.coerceAtLeast(28.dp)), showTime = view == CalendarView.DAY,
                             compact = view == CalendarView.THREE_DAY,
+                            isNextClass = date == today && nextClass?.id == event.id,
+                            minutesUntil = if (date == today && nextClass?.id == event.id)
+                                java.time.Duration.between(now, event.start).toMinutes().coerceAtLeast(0).toInt() else null,
                             onClick = { onEventClick(event) })
                             }
                         }
@@ -559,7 +564,8 @@ private fun MonthGrid(
 }
 
 @Composable
-private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showTime: Boolean = true, compact: Boolean = false, onClick: () -> Unit) {
+private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showTime: Boolean = true, compact: Boolean = false,
+    isNextClass: Boolean = false, minutesUntil: Int? = null, onClick: () -> Unit) {
     val durationMinutes = java.time.Duration.between(event.start, event.end).toMinutes()
     val shortEvent = showTime && !compact && durationMinutes < 45
     val tinyEvent = showTime && !compact && durationMinutes < 25
@@ -582,6 +588,7 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
     Box(
         modifier.clip(RoundedCornerShape(8.dp))
             .background(cardSurface)
+            .then(if (isNextClass) Modifier.border(1.dp, NowColor.copy(alpha = 0.72f), RoundedCornerShape(8.dp)) else Modifier)
             .clickable(onClick = onClick)
     ) {
         // Separate overlay avoids Row fillMaxHeight measurement/clipping differences.
