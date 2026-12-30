@@ -251,6 +251,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Header(
     anchor: LocalDate,
@@ -262,21 +263,38 @@ private fun Header(
 ) {
     var settingsExpanded by remember { mutableStateOf(false) }
     var viewExpanded by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("DAYMARK", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
-                modifier = Modifier.weight(1f))
-            TextButton(onClick = onToday, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) {
-                Text("Today", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    var datePickerOpen by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 5.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(anchor.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())),
+                color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.Serif, modifier = Modifier.weight(1f).clickable { datePickerOpen = true },
+                maxLines = 1)
+            if (anchor != LocalDate.now()) {
+                TextButton(onClick = onToday, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text("Today", color = Accent, fontSize = 12.sp)
+                }
             }
             Box {
-                IconButton(onClick = { settingsExpanded = true }, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Default.Settings, contentDescription = "Settings and import", tint = TextMuted, modifier = Modifier.size(22.dp))
+                TextButton(onClick = { viewExpanded = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(view.label, color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Default.ExpandMore, null, tint = Accent, modifier = Modifier.size(17.dp))
+                }
+                DropdownMenu(expanded = viewExpanded, onDismissRequest = { viewExpanded = false }) {
+                    CalendarView.values().forEach { option ->
+                        DropdownMenuItem(text = { Text(option.label) },
+                            onClick = { viewExpanded = false; onViewChange(option) })
+                    }
+                }
+            }
+            Box {
+                IconButton(onClick = { settingsExpanded = true }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.Settings, contentDescription = "Settings and import", tint = TextMuted,
+                        modifier = Modifier.size(20.dp))
                 }
                 DropdownMenu(expanded = settingsExpanded, onDismissRequest = { settingsExpanded = false }) {
                     DropdownMenuItem(text = { Text("Import VTOP timetable") }, onClick = {
-                        settingsExpanded = false
-                        onImport()
+                        settingsExpanded = false; onImport()
                     }, leadingIcon = { Icon(Icons.Default.FileUpload, null) })
                     DropdownMenuItem(text = { Text("Copy weekday to Saturday") }, onClick = {
                         settingsExpanded = false; onCopySaturday()
@@ -284,36 +302,17 @@ private fun Header(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            val heading = when (view) {
-                CalendarView.WEEK -> {
-                    val monday = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
-                    val sunday = monday.plusDays(6)
-                    "${monday.format(DateTimeFormatter.ofPattern("d MMM"))} – ${sunday.format(DateTimeFormatter.ofPattern("d MMM yyyy"))}"
-                }
-                CalendarView.MONTH -> anchor.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
-                CalendarView.DAY -> anchor.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
-                CalendarView.THREE_DAY -> anchor.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
-            }
-            Text(heading, color = TextMain, fontSize = 23.sp, fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.Serif, modifier = Modifier.weight(1f), maxLines = 1)
-            Box {
-                TextButton(onClick = { viewExpanded = true },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) {
-                    Text(view.label, color = Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Default.ExpandMore, contentDescription = "Choose calendar view", tint = Accent, modifier = Modifier.size(18.dp))
-                }
-                DropdownMenu(expanded = viewExpanded, onDismissRequest = { viewExpanded = false }) {
-                    CalendarView.values().forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.label, fontSize = 14.sp) },
-                            onClick = { viewExpanded = false; onViewChange(option) },
-                            leadingIcon = if (option == view) ({ Icon(Icons.Default.Check, null, tint = Accent) }) else null
-                        )
-                    }
-                }
-            }
+    }
+    if (datePickerOpen) {
+        val state = rememberDatePickerState(initialSelectedDateMillis =
+            anchor.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(onDismissRequest = { datePickerOpen = false }, confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let { onViewChange(CalendarView.DAY) }
+                datePickerOpen = false
+            }) { Text("Open day") }
+        }, dismissButton = { TextButton(onClick = { datePickerOpen = false }) { Text("Cancel") } }) {
+            DatePicker(state = state, showModeToggle = false)
         }
     }
 }
@@ -335,9 +334,17 @@ private fun Timeline(
     val density = LocalDensity.current
     LaunchedEffect(dates, today) {
         if (today in dates) {
-            // Keep the morning schedule in view by default; earlier slots remain reachable by scrolling up.
-            val morningOffset = with(density) { (HourHeight * (8 - StartHour)).roundToPx() - 12.dp.roundToPx() }
-            vertical.scrollTo(morningOffset.coerceAtLeast(0))
+            val todaysEvents = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
+                .sortedBy { it.start }
+            val next = todaysEvents.firstOrNull { it.end > now }
+            val targetMinutes = when {
+                next != null && next.start > now -> next.start.hour * 60 + next.start.minute
+                next != null -> now.hour * 60 + now.minute
+                else -> 8 * 60
+            }
+            val targetPx = with(density) { (HourHeight * ((targetMinutes - StartHour * 60) / 60f)).roundToPx() }
+            val viewportOffset = with(density) { (maxHeight / 3).roundToPx() }
+            vertical.scrollTo((targetPx - viewportOffset).coerceAtLeast(0))
         }
     }
     Column(Modifier.fillMaxSize()) {
