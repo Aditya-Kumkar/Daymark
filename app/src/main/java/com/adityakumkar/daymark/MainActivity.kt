@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -270,6 +271,13 @@ private fun Timeline(
     val labelWidth = 48.dp
     val dayWidth = 98.dp
     val totalHeight = HourHeight * (EndHour - StartHour)
+    val density = LocalDensity.current
+    LaunchedEffect(dates, today) {
+        if (today in dates) {
+            val target = with(density) { (HourHeight * (LocalTime.now().hour - StartHour).coerceAtLeast(0)).roundToPx() }
+            vertical.scrollTo(target)
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val dayWidth = if (view == CalendarView.DAY) (maxWidth - labelWidth) else 98.dp
