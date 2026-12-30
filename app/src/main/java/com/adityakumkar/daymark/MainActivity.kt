@@ -198,7 +198,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                                 if (locked && (kotlin.math.abs(dx) >= 55f || (kotlin.math.abs(dx) >= 30f && elapsed < 250L))) {
                                     val direction = if (dx < 0f) 1L else -1L; val sign = if (dx < 0f) -1f else 1f
                                     animationScope.launch {
-                                        swipeOffset.animateTo(sign * size.width, tween(310, easing = curve))
+                                        swipeOffset.animateTo(sign * viewportWidth, tween(310, easing = curve))
                                         anchor = when (calendarView) { CalendarView.DAY -> currentAnchor.plusDays(direction); CalendarView.THREE_DAY -> currentAnchor.plusDays(direction * 3); CalendarView.WEEK -> currentAnchor.plusDays(direction * 7); CalendarView.MONTH -> currentAnchor.plusMonths(direction) }
                                         swipeOffset.snapTo(-sign * viewportWidth)
                                         swipeOffset.animateTo(0f, tween(310, easing = curve))
