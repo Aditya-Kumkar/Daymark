@@ -86,7 +86,10 @@ private fun cleanCell(value: String): String = value
     .replace(Regex("\\s+"), " ")
     .trim()
 
-private data class ParsedCourse(val title: String, val slots: List<String>, val labCourse: Boolean, val room: String)
+private data class ParsedCourse(val title: String, val slots: List<String>, val labCourse: Boolean, val room: String,
+    val serial: String = "", val group: String = "", val code: String = "", val credits: String = "",
+    val category: String = "", val option: String = "", val classId: String = "", val faculty: String = "",
+    val registered: String = "", val attendance: String = "", val status: String = "")
 
 private fun parseMarkdownRow(line: String): ParsedCourse? {
     if (!line.trimStart().startsWith("|")) return null
@@ -118,7 +121,8 @@ private fun parseTabRow(line: String): ParsedCourse? {
 }
 
 private fun parseVtopClipboard(raw: String): List<CalendarEvent> {
-    val courses = raw.lines().mapNotNull { parseMarkdownRow(it) ?: parseTabRow(it) }
+    val vertical = parseVerticalRows(raw)
+    val courses = if (vertical.isNotEmpty()) vertical else raw.lines().mapNotNull { parseMarkdownRow(it) ?: parseTabRow(it) }
     val output = mutableListOf<CalendarEvent>()
     val seen = mutableSetOf<String>()
     courses.forEach { course ->
@@ -134,7 +138,11 @@ private fun parseVtopClipboard(raw: String): List<CalendarEvent> {
                         end = LocalTime.parse(meeting.end),
                         color = if (course.labCourse || slot.startsWith("L")) ImportSage else ImportAccent,
                         recurringDays = setOf(meeting.day),
-                        room = course.room
+                        room = course.room,
+                        serialNumber = course.serial, classGroup = course.group, courseCode = course.code,
+                        credits = course.credits, category = course.category, courseOption = course.option,
+                        classId = course.classId, faculty = course.faculty, registeredAt = course.registered,
+                        attendance = course.attendance, statusRef = course.status
                     )
                 }
             }
