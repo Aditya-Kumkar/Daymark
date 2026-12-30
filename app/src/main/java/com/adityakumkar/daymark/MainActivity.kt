@@ -430,6 +430,9 @@ private fun MonthGrid(
                         Modifier.weight(1f).fillMaxHeight().padding(bottom = 3.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (date == LocalDate.now()) Accent.copy(alpha = 0.13f) else Panel)
+                            .border(if (date == LocalDate.now()) 1.dp else 0.dp,
+                                if (date == LocalDate.now()) Accent.copy(alpha = 0.55f) else Color.Transparent,
+                                RoundedCornerShape(8.dp))
                             .clickable { onDayClick(date) }.padding(4.dp)
                     ) {
                         Text(date.dayOfMonth.toString(), color = if (!inMonth) TextMuted.copy(alpha = 0.35f) else if (date == LocalDate.now()) Accent else TextMain,
@@ -439,7 +442,7 @@ private fun MonthGrid(
                                 Modifier.fillMaxWidth().padding(top = 3.dp).clip(RoundedCornerShape(3.dp))
                                     .background(event.color.copy(alpha = 0.65f)).clickable { onEventClick(event) }.padding(horizontal = 2.dp, vertical = 2.dp)
                             ) {
-                                Text(event.title, color = TextMain, fontSize = 7.sp, maxLines = 1)
+                                Text(event.title.split(" ").take(2).joinToString(" ") { it.take(5) }, color = TextMain, fontSize = 7.sp, maxLines = 1)
                             }
                         }
                         if (dayEvents.size > 3) Text("+${dayEvents.size - 3}", color = TextMuted, fontSize = 7.sp)
