@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -161,7 +164,46 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
         background = Ink, surface = Panel, primary = Accent,
         onBackground = TextMain, onSurface = TextMain
     )) {
-        Box(Modifier.fillMaxSize().background(Ink)) {
+        Box(
+            Modifier.fillMaxSize().background(Ink).pointerInput(calendarView, anchor) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val startX = down.position.x
+                    val startY = down.position.y
+                    val startedAt = System.currentTimeMillis()
+                    var deltaX = 0f
+                    var deltaY = 0f
+                    var horizontalLocked = false
+                    var verticalLocked = false
+                    var finished = false
+                    while (!finished) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        deltaX = change.position.x - startX
+                        deltaY = change.position.y - startY
+                        if (!horizontalLocked && !verticalLocked && (kotlin.math.abs(deltaX) > 12f || kotlin.math.abs(deltaY) > 12f)) {
+                            if (kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY) * 1.5f) horizontalLocked = true
+                            else if (kotlin.math.abs(deltaY) > kotlin.math.abs(deltaX)) verticalLocked = true
+                        }
+                        if (horizontalLocked) change.consume()
+                        if (!change.pressed) {
+                            finished = true
+                            val elapsed = System.currentTimeMillis() - startedAt
+                            val distance = kotlin.math.abs(deltaX)
+                            if (horizontalLocked && (distance >= 55f || (distance >= 30f && elapsed < 250L))) {
+                                val direction = if (deltaX < 0f) 1L else -1L
+                                anchor = when (calendarView) {
+                                    CalendarView.DAY -> anchor.plusDays(direction)
+                                    CalendarView.THREE_DAY -> anchor.plusDays(direction * 3)
+                                    CalendarView.WEEK -> anchor.plusDays(direction * 7)
+                                    CalendarView.MONTH -> anchor.plusMonths(direction)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        ) {
             Column(
                 Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)
             ) {
@@ -373,7 +415,7 @@ private fun Timeline(
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val dayWidth = if (view == CalendarView.DAY) (maxWidth - labelWidth) else 98.dp
     val density = LocalDensity.current
-    LaunchedEffect(dates, today) {
+    LaunchedEffect(Unit) {
         if (today in dates) {
             val todaysEvents = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
                 .sortedBy { it.start }
