@@ -377,6 +377,7 @@ private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: (C
     val remaining = events.filter { (it.date == today || it.recurringDays.contains(today.dayOfWeek.value)) && it.end > now }.sortedBy { it.start }
     val current = remaining.firstOrNull { it.start <= now && it.end > now }
     val next = current ?: remaining.firstOrNull { it.start > now }
+    val tomorrow = events.filter { it.date == today.plusDays(1) || it.recurringDays.contains(today.plusDays(1).dayOfWeek.value) }.sortedBy { it.start }.firstOrNull()
     val label = when {
         current != null -> "Now: " + current.title + (current.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · ends " + current.end.format(timeFormat)
         next != null -> {
@@ -384,11 +385,11 @@ private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: (C
             val eta = if (mins >= 60) "${mins / 60}h" + if (mins % 60 > 0) " ${mins % 60}m" else "" else "${mins}m"
             "Next: " + next.title + (next.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · in " + eta
         }
+        tomorrow != null -> "Done for today · First class ${tomorrow.start.format(timeFormat)}"
         else -> "No more classes today"
     }
-    Surface(onClick = { onClick(current ?: next) }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 7.dp).height(38.dp),
-        shape = RoundedCornerShape(12.dp), color = Color(0xFF1C1714),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))) {
+    Surface(onClick = { onClick(current ?: next) }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 0.dp).height(36.dp),
+        shape = RoundedCornerShape(12.dp), color = Color(0xFF1A1512)) {
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).clip(CircleShape).background(if (next != null) Accent else TextMuted))
             Spacer(Modifier.width(9.dp))
@@ -481,7 +482,7 @@ private fun Timeline(
             }
         }
         NextUpStrip(events, now, onClick = onNextUpClick)
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(3.dp))
         Row(Modifier.fillMaxSize().graphicsLayer { translationX = dragOffset }
             .pointerInput(view, dates) {
                 var totalDrag = 0f
@@ -769,14 +770,14 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(event.title, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = event.room.isBlank()))
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f))
                     if (event.room.isNotBlank()) {
-                        Spacer(Modifier.width(7.dp))
                         Text(event.room, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.8f))
+                            maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
                     }
                 }
                 if (showTime) {
