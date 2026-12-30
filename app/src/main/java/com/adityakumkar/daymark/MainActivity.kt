@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -154,9 +156,13 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     WeekOverview(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY },
                         onEventClick = { editing = it; showEditor = true })
                 } else {
-                    Timeline(dates, events, now, calendarView, onDateSelected = { anchor = it }, onEventClick = {
-                        editing = it; showEditor = true
-                    })
+                    Timeline(dates, events, now, calendarView, onDateSelected = { anchor = it },
+                        onEmptySlotClick = { date, start ->
+                            editing = CalendarEvent(System.currentTimeMillis(), "", date, start, start.plusHours(1),
+                                Color(0xFF8A795D))
+                            showEditor = true
+                        },
+                        onEventClick = { editing = it; showEditor = true })
                 }
             }
             FloatingActionButton(
@@ -278,7 +284,9 @@ private fun Header(
 @Composable
 private fun Timeline(
     dates: List<LocalDate>, events: List<CalendarEvent>, now: LocalTime, view: CalendarView,
-    onDateSelected: (LocalDate) -> Unit, onEventClick: (CalendarEvent) -> Unit
+    onDateSelected: (LocalDate) -> Unit,
+    onEmptySlotClick: (LocalDate, LocalTime) -> Unit,
+    onEventClick: (CalendarEvent) -> Unit
 ) {
     val vertical = rememberScrollState()
     val horizontal = rememberScrollState()
@@ -336,8 +344,19 @@ private fun Timeline(
             Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(horizontal).verticalScroll(vertical)) {
                 dates.forEach { date ->
                     val isToday = date == today
-                    Box(Modifier.width(dayWidth).height(totalHeight).padding(end = if (view == CalendarView.DAY) 0.dp else 7.dp)
-                        ) {
+                    Box(
+                        Modifier.width(dayWidth).height(totalHeight)
+                            .padding(end = if (view == CalendarView.DAY) 0.dp else 7.dp)
+                            .pointerInput(date, dayWidth) {
+                                detectTapGestures { tap ->
+                                    val hourOffset = (tap.y / with(density) { HourHeight.toPx() }).toInt()
+                                    val minuteOffset = ((tap.y / with(density) { HourHeight.toPx() }) - hourOffset) * 60
+                                    val snappedMinute = ((minuteOffset / 15).toInt() * 15).coerceIn(0, 45)
+                                    val start = LocalTime.of((StartHour + hourOffset).coerceIn(StartHour, EndHour - 1), snappedMinute)
+                                    onEmptySlotClick(date, start)
+                                }
+                            }
+                    ) {
                         Column {
                             repeat(EndHour - StartHour) {
                                 Box(Modifier.fillMaxWidth().height(HourHeight)) {
