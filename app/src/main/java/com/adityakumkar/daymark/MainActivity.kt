@@ -520,13 +520,17 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
     val durationMinutes = java.time.Duration.between(event.start, event.end).toMinutes()
     val shortEvent = showTime && !compact && durationMinutes < 45
     val tinyEvent = showTime && !compact && durationMinutes < 25
+    // Guard against imported or legacy events whose stored colour is transparent/near-black.
+    val displayColor = if (event.color.red + event.color.green + event.color.blue < 0.35f) {
+        Color(0xFFC87955)
+    } else event.color
 
     Row(
         modifier.clip(RoundedCornerShape(6.dp))
-             .background(event.color.copy(alpha = if (compact) 0.18f else 0.24f))
+             .background(Panel.copy(alpha = if (compact) 0.92f else 0.98f))
             .clickable(onClick = onClick)
     ) {
-        Box(Modifier.width(4.dp).fillMaxHeight().background(event.color))
+        Box(Modifier.width(4.dp).fillMaxHeight().background(displayColor))
         Column(
             Modifier.weight(1f).padding(
                 start = if (compact) 5.dp else 8.dp,
