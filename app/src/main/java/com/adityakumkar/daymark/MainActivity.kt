@@ -163,7 +163,6 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
             ) {
                 Header(anchor, calendarView,
                     onDateJump = { date -> anchor = date },
-                    onViewChange = { next -> calendarView = next },
                     onToday = { anchor = LocalDate.now() },
                     onImport = { showImport = true },
                     onCopySaturday = { showCopySaturday = true })
@@ -187,6 +186,12 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         onEventClick = { editing = it; showEditor = true })
                 }
             }
+            ViewSwitcher(
+                selected = calendarView,
+                onSelect = { calendarView = it },
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    .padding(bottom = 22.dp)
+            )
             FloatingActionButton(
                 onClick = { editing = null; showEditor = true },
                 containerColor = Accent, contentColor = Ink,
@@ -252,19 +257,58 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     }
 }
 
+@Composable
+private fun ViewSwitcher(
+    selected: CalendarView,
+    onSelect: (CalendarView) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        color = Color(0xFF1E1814),
+        shape = RoundedCornerShape(24.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF332922)),
+        shadowElevation = 8.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            listOf(
+                CalendarView.DAY to "Day",
+                CalendarView.THREE_DAY to "3D",
+                CalendarView.WEEK to "W",
+                CalendarView.MONTH to "M"
+            ).forEach { (view, label) ->
+                val active = selected == view
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                        .background(if (active) Accent.copy(alpha = 0.18f) else Color.Transparent)
+                        .clickable { onSelect(view) }
+                        .padding(horizontal = 13.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(label, color = if (active) Accent else TextMuted,
+                        fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = FontFamily.SansSerif)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Header(
     anchor: LocalDate,
     view: CalendarView,
     onDateJump: (LocalDate) -> Unit,
-    onViewChange: (CalendarView) -> Unit,
     onToday: () -> Unit,
     onImport: () -> Unit,
     onCopySaturday: () -> Unit
 ) {
     var settingsExpanded by remember { mutableStateOf(false) }
-    var viewExpanded by remember { mutableStateOf(false) }
     var datePickerOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 5.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -278,29 +322,28 @@ private fun Header(
                 }
             }
             Box {
-                TextButton(onClick = { viewExpanded = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                    Text(view.label, color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Default.ExpandMore, null, tint = Accent, modifier = Modifier.size(17.dp))
-                }
-                DropdownMenu(expanded = viewExpanded, onDismissRequest = { viewExpanded = false }) {
-                    CalendarView.values().forEach { option ->
-                        DropdownMenuItem(text = { Text(option.label) },
-                            onClick = { viewExpanded = false; onViewChange(option) })
-                    }
-                }
-            }
-            Box {
                 IconButton(onClick = { settingsExpanded = true }, modifier = Modifier.size(38.dp)) {
                     Icon(Icons.Default.Settings, contentDescription = "Settings and import", tint = TextMuted,
                         modifier = Modifier.size(20.dp))
                 }
-                DropdownMenu(expanded = settingsExpanded, onDismissRequest = { settingsExpanded = false }) {
-                    DropdownMenuItem(text = { Text("Import VTOP timetable") }, onClick = {
-                        settingsExpanded = false; onImport()
-                    }, leadingIcon = { Icon(Icons.Default.FileUpload, null) })
-                    DropdownMenuItem(text = { Text("Copy weekday to Saturday") }, onClick = {
-                        settingsExpanded = false; onCopySaturday()
-                    }, leadingIcon = { Icon(Icons.Default.Event, null) })
+                DropdownMenu(
+                    expanded = settingsExpanded,
+                    onDismissRequest = { settingsExpanded = false },
+                    modifier = Modifier.background(Color(0xFF1E1814), RoundedCornerShape(15.dp))
+                        .border(1.dp, Color(0xFF332922), RoundedCornerShape(15.dp))
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Import VTOP timetable", fontFamily = FontFamily.SansSerif, fontSize = 13.sp) },
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp),
+                        onClick = { settingsExpanded = false; onImport() },
+                        leadingIcon = { Icon(Icons.Default.FileUpload, null, modifier = Modifier.size(18.dp)) }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Copy weekday to Saturday", fontFamily = FontFamily.SansSerif, fontSize = 13.sp) },
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp),
+                        onClick = { settingsExpanded = false; onCopySaturday() },
+                        leadingIcon = { Icon(Icons.Default.Event, null, modifier = Modifier.size(18.dp)) }
+                    )
                 }
             }
         }
