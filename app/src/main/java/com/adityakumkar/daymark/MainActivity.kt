@@ -345,6 +345,64 @@ private fun Timeline(
 }
 
 @Composable
+private fun WeekOverview(
+    anchor: LocalDate,
+    events: List<CalendarEvent>,
+    onDayClick: (LocalDate) -> Unit,
+    onEventClick: (CalendarEvent) -> Unit
+) {
+    val monday = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
+    val today = LocalDate.now()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (0..6).forEach { offset ->
+            val date = monday.plusDays(offset.toLong())
+            val dayEvents = events.filter { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }
+                .sortedBy { it.start }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(if (date == today) Accent.copy(alpha = 0.10f) else Panel)
+                    .clickable { onDayClick(date) }.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(date.dayOfWeek.name.take(3), color = if (date == today) Accent else TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(date.dayOfMonth.toString(), color = if (date == today) Accent else TextMain, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.width(8.dp))
+                if (dayEvents.isEmpty()) {
+                    Text("No classes", color = TextMuted.copy(alpha = 0.7f), fontSize = 11.sp)
+                } else {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        dayEvents.take(3).forEach { event ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp))
+                                    .background(event.color.copy(alpha = 0.17f))
+                                    .clickable { onEventClick(event) }.padding(horizontal = 7.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(Modifier.size(5.dp).clip(CircleShape).background(event.color))
+                                Spacer(Modifier.width(6.dp))
+                                Text(event.start.format(timeFormat), color = TextMuted, fontSize = 9.sp)
+                                Spacer(Modifier.width(7.dp))
+                                Text(event.title, color = TextMain, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                            }
+                        }
+                        if (dayEvents.size > 3) Text("+${dayEvents.size - 3} more", color = TextMuted, fontSize = 9.sp)
+                    }
+                }
+            }
+        }
+        if ((0..6).all { offset ->
+            val date = monday.plusDays(offset.toLong())
+            events.none { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }
+        }) {
+            Text("No classes scheduled this week. Tap + to add an event or import your timetable.", color = TextMuted, fontSize = 11.sp,
+                modifier = Modifier.fillMaxWidth().padding(18.dp))
+        }
+    }
+}
+
+@Composable
 private fun MonthGrid(
     anchor: LocalDate,
     events: List<CalendarEvent>,
