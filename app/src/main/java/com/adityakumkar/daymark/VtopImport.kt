@@ -103,7 +103,7 @@ private fun parseMarkdownRow(line: String): ParsedCourse? {
 }
 
 private fun parseTabRow(line: String): ParsedCourse? {
-    val cells = line.split('\\t').map { it.trim() }
+    val cells = line.split("\t").map { it.trim() }
     if (cells.size < 8) return null
     val courseCell = cells[2].replace(Regex("\\s+"), " ")
     val match = Regex("([A-Z]{2,}\\d{3,}[A-Z]?)\\s*-\\s*(.*?)(?:\\s*\\(\\s*(Theory Only|Lab Only|Embedded Theory|Embedded Lab)\\s*\\))?$", RegexOption.IGNORE_CASE).find(courseCell) ?: return null
