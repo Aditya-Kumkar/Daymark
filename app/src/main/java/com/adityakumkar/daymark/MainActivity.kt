@@ -377,7 +377,34 @@ private fun Header(
     }
 }
 
-$nextUp@Composable
+@Composable
+private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: () -> Unit) {
+    val today = LocalDate.now()
+    val remaining = events.filter { (it.date == today || it.recurringDays.contains(today.dayOfWeek.value)) && it.end > now }.sortedBy { it.start }
+    val current = remaining.firstOrNull { it.start <= now && it.end > now }
+    val next = current ?: remaining.firstOrNull { it.start > now }
+    val label = when {
+        current != null -> "Now: " + current.title + (current.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · ends " + current.end.format(timeFormat)
+        next != null -> {
+            val mins = java.time.Duration.between(now, next.start).toMinutes().coerceAtLeast(0)
+            val eta = if (mins >= 60) "${mins / 60}h" + if (mins % 60 > 0) " ${mins % 60}m" else "" else "${mins}m"
+            "Next: " + next.title + (next.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · in " + eta
+        }
+        else -> "No more classes today"
+    }
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 7.dp).height(38.dp),
+        shape = RoundedCornerShape(12.dp), color = Color(0xFF1C1714),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(if (next != null) Accent else TextMuted))
+            Spacer(Modifier.width(9.dp))
+            Text(label, color = if (next != null) TextMain.copy(alpha = 0.9f) else TextMuted, fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
 private fun Timeline(
     dates: List<LocalDate>, events: List<CalendarEvent>, now: LocalTime, view: CalendarView,
     onNextUpClick: () -> Unit,
