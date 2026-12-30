@@ -185,7 +185,7 @@ private fun Timeline(
     val horizontal = rememberScrollState()
     val today = LocalDate.now()
     val labelWidth = 48.dp
-    val dayWidth = 164.dp
+    val dayWidth = 98.dp
     val totalHeight = HourHeight * (EndHour - StartHour)
 
     Column(Modifier.fillMaxSize()) {
@@ -195,7 +195,7 @@ private fun Timeline(
                 dates.forEach { date ->
                     val isToday = date == today
                     Row(
-                        Modifier.width(dayWidth).padding(end = 7.dp).clip(RoundedCornerShape(15.dp))
+                        Modifier.width(dayWidth).padding(end = 4.dp).clip(RoundedCornerShape(15.dp))
                             .background(Panel).border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(15.dp))
                             .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
