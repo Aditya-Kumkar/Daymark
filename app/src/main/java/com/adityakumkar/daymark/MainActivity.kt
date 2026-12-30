@@ -52,6 +52,8 @@ private const val StartHour = 6
 private const val EndHour = 24
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 
+private enum class CalendarView(val label: String) { DAY("Day"), THREE_DAY("3 days"), WEEK("Week"), MONTH("Month") }
+
 data class CalendarEvent(
     val id: Long,
     val title: String,
@@ -107,12 +109,21 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var editing by remember { mutableStateOf<CalendarEvent?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var showImport by remember { mutableStateOf(false) }
+    var calendarView by remember { mutableStateOf(CalendarView.THREE_DAY) }
 
     LaunchedEffect(Unit) {
         while (true) { now = LocalTime.now(); delay(30_000) }
     }
 
-    val dates = (0..2).map { anchor.plusDays(it.toLong()) }
+    val dates = when (calendarView) {
+        CalendarView.DAY -> listOf(anchor)
+        CalendarView.THREE_DAY -> (0..2).map { anchor.plusDays(it.toLong()) }
+        CalendarView.WEEK -> {
+            val monday = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
+            (0..6).map { monday.plusDays(it.toLong()) }
+        }
+        CalendarView.MONTH -> emptyList()
+    }
     MaterialTheme(colorScheme = darkColorScheme(
         background = Ink, surface = Panel, primary = Accent,
         onBackground = TextMain, onSurface = TextMain
@@ -121,12 +132,40 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
             Column(
                 Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)
             ) {
-                Header(anchor, onPrevious = { anchor = anchor.minusDays(3) },
-                    onNext = { anchor = anchor.plusDays(3) },
+                Header(anchor, calendarView,
+                    onViewChange = { next ->
+                        calendarView = next
+                        if (next == CalendarView.WEEK) anchor = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
+                    },
+                    onPrevious = {
+                        anchor = when (calendarView) {
+                            CalendarView.DAY -> anchor.minusDays(1)
+                            CalendarView.THREE_DAY -> anchor.minusDays(3)
+                            CalendarView.WEEK -> anchor.minusWeeks(1)
+                            CalendarView.MONTH -> anchor.minusMonths(1).withDayOfMonth(1)
+                        }
+                    },
+                    onNext = {
+                        anchor = when (calendarView) {
+                            CalendarView.DAY -> anchor.plusDays(1)
+                            CalendarView.THREE_DAY -> anchor.plusDays(3)
+                            CalendarView.WEEK -> anchor.plusWeeks(1)
+                            CalendarView.MONTH -> anchor.plusMonths(1).withDayOfMonth(1)
+                        }
+                    },
                     onToday = { anchor = LocalDate.now() }, onImport = { showImport = true })
-                Timeline(dates, events, now, onEventClick = {
-                    editing = it; showEditor = true
-                })
+                if (calendarView == CalendarView.MONTH) {
+                    MonthGrid(anchor, events, onDayClick = { date ->
+                        anchor = date
+                        calendarView = CalendarView.DAY
+                    }, onEventClick = { event ->
+                        editing = event; showEditor = true
+                    })
+                } else {
+                    Timeline(dates, events, now, onEventClick = {
+                        editing = it; showEditor = true
+                    })
+                }
             }
             FloatingActionButton(
                 onClick = { editing = null; showEditor = true },
@@ -166,27 +205,58 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
 }
 
 @Composable
-private fun Header(anchor: LocalDate, onPrevious: () -> Unit, onNext: () -> Unit, onToday: () -> Unit, onImport: () -> Unit) {
+private fun Header(
+    anchor: LocalDate,
+    view: CalendarView,
+    onViewChange: (CalendarView) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onToday: () -> Unit,
+    onImport: () -> Unit
+) {
     Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("DAYMARK", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text(anchor.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
-                    color = TextMain, fontSize = 27.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Serif)
+                val heading = if (view == CalendarView.MONTH) anchor.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+                    else if (view == CalendarView.WEEK) {
+                        val monday = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
+                        val sunday = monday.plusDays(6)
+                        if (monday.month == sunday.month) "${monday.dayOfMonth}–${sunday.dayOfMonth} ${sunday.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}"
+                        else "${monday.format(DateTimeFormatter.ofPattern("d MMM"))} – ${sunday.format(DateTimeFormatter.ofPattern("d MMM yyyy"))}"
+                    } else anchor.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+                Text(heading, color = TextMain, fontSize = 25.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Serif)
             }
             IconButton(onClick = onImport) { Icon(Icons.Default.FileUpload, contentDescription = "Import VTOP timetable", tint = Accent) }
             Text("IMPORT", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.sp)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onToday, contentPadding = PaddingValues(horizontal = 10.dp)) {
+            TextButton(onClick = onToday, contentPadding = PaddingValues(horizontal = 8.dp)) {
                 Icon(Icons.Default.Today, null, tint = Accent, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("TODAY", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(4.dp))
+                Text("TODAY", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onPrevious) { Icon(Icons.Default.ChevronLeft, "Previous three days", tint = TextMuted) }
-            IconButton(onClick = onNext) { Icon(Icons.Default.ChevronRight, "Next three days", tint = TextMuted) }
+            IconButton(onClick = onPrevious) { Icon(Icons.Default.ChevronLeft, "Previous", tint = TextMuted) }
+            IconButton(onClick = onNext) { Icon(Icons.Default.ChevronRight, "Next", tint = TextMuted) }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            CalendarView.values().forEach { option ->
+                val selected = option == view
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) Accent else Color.Transparent)
+                        .clickable { onViewChange(option) }.padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(option.label, color = if (selected) Ink else TextMuted, fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                }
+            }
         }
     }
 }
@@ -266,6 +336,54 @@ private fun Timeline(
                                 Spacer(Modifier.weight(1f).height(1.5.dp).background(NowColor))
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthGrid(
+    anchor: LocalDate,
+    events: List<CalendarEvent>,
+    onDayClick: (LocalDate) -> Unit,
+    onEventClick: (CalendarEvent) -> Unit
+) {
+    val first = anchor.withDayOfMonth(1)
+    val offset = first.dayOfWeek.value - 1
+    val days = (0 until 42).map { first.minusDays(offset.toLong()).plusDays(it.toLong()) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN").forEach {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(it, color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        for (week in 0 until 6) {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (column in 0 until 7) {
+                    val date = days[week * 7 + column]
+                    val inMonth = date.month == anchor.month
+                    val dayEvents = events.filter { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().padding(bottom = 3.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (date == LocalDate.now()) Accent.copy(alpha = 0.13f) else Panel)
+                            .clickable { onDayClick(date) }.padding(4.dp)
+                    ) {
+                        Text(date.dayOfMonth.toString(), color = if (!inMonth) TextMuted.copy(alpha = 0.35f) else if (date == LocalDate.now()) Accent else TextMain,
+                            fontSize = 11.sp, fontWeight = if (date == LocalDate.now()) FontWeight.Bold else FontWeight.Medium)
+                        dayEvents.take(3).forEach { event ->
+                            Box(
+                                Modifier.fillMaxWidth().padding(top = 3.dp).clip(RoundedCornerShape(3.dp))
+                                    .background(event.color.copy(alpha = 0.65f)).clickable { onEventClick(event) }.padding(horizontal = 2.dp, vertical = 2.dp)
+                            ) {
+                                Text(event.title, color = TextMain, fontSize = 7.sp, maxLines = 1)
+                            }
+                        }
+                        if (dayEvents.size > 3) Text("+${dayEvents.size - 3}", color = TextMuted, fontSize = 7.sp)
                     }
                 }
             }
