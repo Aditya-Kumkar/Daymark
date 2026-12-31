@@ -1434,35 +1434,41 @@ private fun TaskListScreen(
         if (tasks.any { it.subjectId.isNotBlank() }) {
             val subjects = listOf("All") + tasks.map { it.subjectId }
                 .filter { it.isNotBlank() }.distinct().sorted()
-            Row(
-                Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Panel)
-                    .border(1.dp, Color(0xFF3A2B21), RoundedCornerShape(20.dp))
-                    .horizontalScroll(rememberScrollState())
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
+            BoxWithConstraints(
+                Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
-                subjects.forEach { subject ->
-                    val selected = if (subject == "All") subjectFilter.isBlank() else subjectFilter == subject
-                    Box(
-                        Modifier
-                            .defaultMinSize(minWidth = 76.dp, minHeight = 44.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) Color(0xFF4A2818) else Color.Transparent)
-                            .clickable { subjectFilter = if (subject == "All") "" else subject }
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            subject,
-                            color = if (selected) NowColor else TextMuted,
-                            fontSize = 14.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            letterSpacing = 0.2.sp,
-                            maxLines = 1
-                        )
+                Row(
+                    Modifier
+                        .widthIn(max = maxWidth)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Panel)
+                        .border(1.dp, Color(0xFF3A2B21), RoundedCornerShape(20.dp))
+                        .horizontalScroll(rememberScrollState())
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    subjects.forEach { subject ->
+                        val selected = if (subject == "All") subjectFilter.isBlank() else subjectFilter == subject
+                        Box(
+                            Modifier
+                                .defaultMinSize(minWidth = 76.dp, minHeight = 44.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (selected) Color(0xFF4A2818) else Color.Transparent)
+                                .clickable { subjectFilter = if (subject == "All") "" else subject }
+                                .padding(horizontal = 18.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                subject,
+                                color = if (selected) NowColor else TextMuted,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                letterSpacing = 0.2.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
