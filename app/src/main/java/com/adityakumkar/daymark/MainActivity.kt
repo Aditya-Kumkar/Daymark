@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -299,7 +300,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     onCalendarSelect = { calendarView = it }, onTaskFilter = { taskFilter = it },
                     modifier = Modifier.weight(1f).widthIn(max = 260.dp)
                 )
-                Box(Modifier.size(56.dp)) {
+                Box(Modifier.wrapContentSize(Alignment.BottomEnd, unbounded = true)) {
                     Column(
                         Modifier.align(Alignment.BottomEnd),
                         horizontalAlignment = Alignment.End,
@@ -1476,8 +1477,41 @@ private fun TaskListScreen(
                             ) {
                                 Box(
                                     Modifier.fillMaxHeight().fillMaxWidth(progress.value)
-                                        .align(Alignment.CenterStart).background(Accent.copy(alpha = 0.88f))
+                                        .align(Alignment.CenterStart)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(Accent.copy(alpha = 0.72f), Color(0xFFFFA04F), Accent)
+                                            )
+                                        )
                                 )
+                                if (progress.value > 0.02f && progress.value < 1f) {
+                                    val sparkX = progress.value
+                                    Canvas(Modifier.fillMaxSize()) {
+                                        val edgeX = size.width * sparkX
+                                        val centerY = size.height / 2f
+                                        val spread = size.height * 0.34f
+                                        for (i in 0 until 14) {
+                                            val angle = (i * 2.39996f)
+                                            val radius = spread * (0.35f + (i % 4) * 0.19f)
+                                            val x = (edgeX + kotlin.math.cos(angle) * radius * 0.75f)
+                                                .coerceIn(2f, size.width - 2f)
+                                            val y = (centerY + kotlin.math.sin(angle) * radius)
+                                                .coerceIn(2f, size.height - 2f)
+                                            drawCircle(
+                                                color = if (i % 3 == 0) Color.White.copy(alpha = 0.78f) else NowColor.copy(alpha = 0.92f),
+                                                radius = if (i % 3 == 0) 2.2.dp.toPx() else 1.35.dp.toPx(),
+                                                center = androidx.compose.ui.geometry.Offset(x, y)
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        Modifier.align(Alignment.CenterStart)
+                                            .offset(x = (progress.value * 300).dp)
+                                            .width(3.dp).fillMaxHeight(0.72f)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFFFD39A))
+                                    )
+                                }
                                 Column(
                                     Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
