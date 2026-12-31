@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -37,7 +39,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
@@ -190,6 +199,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var tasks by remember { mutableStateOf(loadTasks(preferences)) }
     var showTasks by remember { mutableStateOf(false) }
     var showQuickAdd by remember { mutableStateOf(false) }
+    var fabExpanded by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
     var editing by remember { mutableStateOf<CalendarEvent?>(null) }
     var showEditor by remember { mutableStateOf(false) }
@@ -241,17 +251,58 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
                     .padding(bottom = 26.dp)
             )
-            FloatingActionButton(
-                onClick = { showQuickAdd = true },
-                containerColor = Accent, contentColor = Ink,
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
-                    .padding(end = 20.dp, bottom = 20.dp)
-            ) { Icon(Icons.Default.Add, contentDescription = if (showTasks) "Add task" else "Quick add") }
+            val fabRotation by animateFloatAsState(
+                targetValue = if (fabExpanded) 45f else 0f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                label = "daymark-fab-rotation"
+            )
+            if (fabExpanded && !showQuickAdd && !showEditor) {
+                Box(
+                    Modifier.fillMaxSize().background(Color(0xFF080604).copy(alpha = 0.58f))
+                        .clickable { fabExpanded = false }
+                )
+            }
+            Column(
+                Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
+                    .padding(end = 20.dp, bottom = if (showTasks) 20.dp else 82.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AnimatedVisibility(
+                    visible = fabExpanded,
+                    enter = fadeIn(tween(150)) + expandVertically(tween(210)),
+                    exit = fadeOut(tween(100)) + shrinkVertically(tween(160))
+                ) {
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        SpeedDialAction(
+                            icon = { Icon(Icons.Rounded.Event, null, tint = Accent, modifier = Modifier.size(19.dp)) },
+                            label = "New Event",
+                            onClick = { fabExpanded = false; editing = null; showEditor = true }
+                        )
+                        SpeedDialAction(
+                            icon = { Icon(Icons.Rounded.CheckCircleOutline, null, tint = Accent, modifier = Modifier.size(19.dp)) },
+                            label = "New Task",
+                            onClick = { fabExpanded = false; editingTask = null; showQuickAdd = true }
+                        )
+                    }
+                }
+                FloatingActionButton(
+                    onClick = { fabExpanded = !fabExpanded },
+                    containerColor = Accent, contentColor = Ink,
+                    modifier = Modifier.size(58.dp),
+                    shape = CircleShape
+                ) {
+                    Icon(
+                        if (fabExpanded) Icons.Rounded.Close else Icons.Default.Add,
+                        contentDescription = if (fabExpanded) "Close quick actions" else "Quick actions",
+                        modifier = Modifier.graphicsLayer { rotationZ = fabRotation }
+                    )
+                }
+            }
 
             if (showQuickAdd) QuickAddSheet(editingTask, events.map { it.displayTitle }.distinct().sorted(), anchor,
                 onDismiss = { showQuickAdd = false; editingTask = null },
-                onSave = { t -> tasks = if (tasks.any { it.id == t.id }) tasks.map { if (it.id == t.id) t else it } else tasks + t; saveTasks(preferences,tasks); showQuickAdd = false; editingTask = null },
-                onAddEvent = { showQuickAdd = false; editingTask = null; editing = null; showEditor = true })
+                onSave = { t -> tasks = if (tasks.any { it.id == t.id }) tasks.map { if (it.id == t.id) t else it } else tasks + t; saveTasks(preferences,tasks); showQuickAdd = false; editingTask = null })
             if (showEditor) {
                 EventEditor(
                     initial = editing,
@@ -979,7 +1030,13 @@ private fun DueTodayStrip(tasks: List<TaskItem>, onToggle: (TaskItem) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickAddSheet(initial: TaskItem?, subjects: List<String>, defaultDate: LocalDate, onDismiss: () -> Unit, onSave: (TaskItem) -> Unit, onAddEvent: () -> Unit) {
+private fun QuickAddSheet(
+    initial: TaskItem?,
+    subjects: List<String>,
+    defaultDate: LocalDate,
+    onDismiss: () -> Unit,
+    onSave: (TaskItem) -> Unit
+) {
     var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
     var subject by remember(initial) { mutableStateOf(initial?.subjectId ?: "") }
     var dueDate by remember(initial) { mutableStateOf(initial?.dueDate ?: defaultDate) }
@@ -988,46 +1045,184 @@ private fun QuickAddSheet(initial: TaskItem?, subjects: List<String>, defaultDat
     var type by remember(initial) { mutableStateOf(initial?.type ?: "todo") }
     var chooseDate by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    val fieldColors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Accent, unfocusedBorderColor = Color.Transparent, focusedContainerColor = Ink, unfocusedContainerColor = Ink, focusedTextColor = TextMain, unfocusedTextColor = TextMain)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Color.Transparent,
+        unfocusedBorderColor = Color.Transparent,
+        disabledBorderColor = Color.Transparent,
+        focusedContainerColor = Ink.copy(alpha = 0.78f),
+        unfocusedContainerColor = Ink.copy(alpha = 0.78f),
+        focusedTextColor = TextMain,
+        unfocusedTextColor = TextMain,
+        focusedPlaceholderColor = TextMuted,
+        unfocusedPlaceholderColor = TextMuted,
+        cursorColor = Accent
+    )
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Panel, contentColor = TextMain) {
-        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            Text(if (initial == null) "Quick add" else "Edit task", color = TextMain, fontFamily = FontFamily.Serif, fontSize = 24.sp)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(true, onClick = {}, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Task") }
-                SegmentedButton(false, onClick = onAddEvent, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Event") }
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            Text(if (initial == null) "New task" else "Edit task", color = TextMain,
+                fontFamily = FontFamily.Serif, fontSize = 25.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(Accent.copy(alpha = 0.18f))
+                        .border(1.dp, Accent.copy(alpha = 0.28f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("＋", color = Accent, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                }
+                OutlinedTextField(
+                    title, { title = it; error = "" }, modifier = Modifier.weight(1f),
+                    placeholder = { Text("Task title...", color = TextMuted) },
+                    singleLine = true, shape = RoundedCornerShape(15.dp), colors = fieldColors
+                )
             }
-            OutlinedTextField(title, { title = it; error = "" }, modifier = Modifier.fillMaxWidth(), label = { Text("What needs doing?") }, placeholder = { Text("Submit CFD assignment") }, singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors)
             if (subjects.isNotEmpty()) {
                 Text("SUBJECT", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (listOf("General") + subjects).forEach { item ->
                         val value = if (item == "General") "" else item
-                        FilterChip(subject == value, { subject = value }, label = { Text(item, fontSize = 10.sp) })
+                        val selected = subject == value
+                        Surface(
+                            onClick = { subject = value },
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) Accent.copy(alpha = 0.17f) else Ink.copy(alpha = 0.72f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, if (selected) Accent.copy(alpha = 0.32f) else Color(0xFF332922)
+                            )
+                        ) {
+                            Text(item, Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                color = if (selected) Accent else TextMuted, fontSize = 10.sp)
+                        }
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(hasDueDate, { hasDueDate = it }); Text("Set a due date", color = TextMain, fontSize = 12.sp) }
-            if (hasDueDate) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(dueDate == LocalDate.now(), { dueDate = LocalDate.now() }, label = { Text("Today") })
-                FilterChip(dueDate == LocalDate.now().plusDays(1), { dueDate = LocalDate.now().plusDays(1) }, label = { Text("Tomorrow") })
-                FilterChip(false, { chooseDate = true }, label = { Text(dueDate.format(DateTimeFormatter.ofPattern("d MMM"))) })
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("DUE DATE", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    val today = LocalDate.now()
+                    listOf("Today" to today, "Tomorrow" to today.plusDays(1)).forEach { (label, date) ->
+                        val selected = hasDueDate && dueDate == date
+                        Surface(
+                            onClick = { hasDueDate = true; dueDate = date },
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) Accent.copy(alpha = 0.18f) else Ink.copy(alpha = 0.72f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, if (selected) Accent.copy(alpha = 0.32f) else Color(0xFF332922)
+                            )
+                        ) {
+                            Text(label, Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                color = if (selected) Accent else TextMuted, fontSize = 11.sp)
+                        }
+                    }
+                    val picked = hasDueDate && dueDate != today && dueDate != today.plusDays(1)
+                    Surface(
+                        onClick = { chooseDate = true },
+                        shape = RoundedCornerShape(50),
+                        color = if (picked) Accent.copy(alpha = 0.18f) else Ink.copy(alpha = 0.72f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp, if (picked) Accent.copy(alpha = 0.32f) else Color(0xFF332922)
+                        )
+                    ) {
+                        Text(if (picked) dueDate.format(DateTimeFormatter.ofPattern("d MMM")) else "Pick date",
+                            Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                            color = if (picked) Accent else TextMuted, fontSize = 11.sp)
+                    }
+                }
+                if (hasDueDate) {
+                    TextButton(onClick = { hasDueDate = false }, contentPadding = PaddingValues(0.dp)) {
+                        Text("Remove due date", color = TextMuted, fontSize = 10.sp)
+                    }
+                }
             }
-            OutlinedTextField(notes, { notes = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notes (optional)") }, minLines = 2, shape = RoundedCornerShape(12.dp), colors = fieldColors)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Kind", color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                FilterChip(type == "todo", { type = "todo" }, label = { Text("To-do") })
-                Spacer(Modifier.width(5.dp)); FilterChip(type == "review_topic", { type = "review_topic" }, label = { Text("Review topic") })
+            OutlinedTextField(
+                notes, { notes = it }, modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Notes (optional)", color = TextMuted) },
+                minLines = 2, shape = RoundedCornerShape(15.dp), colors = fieldColors
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("KIND", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                val selectedIndex = if (type == "todo") 0 else 1
+                Surface(
+                    color = Color(0xFF1E1814),
+                    shape = RoundedCornerShape(24.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF332922))
+                ) {
+                    Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        listOf("To-do" to "todo", "Review topic" to "review_topic").forEach { (label, value) ->
+                            val selected = type == value
+                            Surface(
+                                onClick = { type = value },
+                                color = if (selected) Accent.copy(alpha = 0.19f) else Color.Transparent,
+                                shape = RoundedCornerShape(18.dp),
+                                border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.16f)) else null
+                            ) {
+                                Text(label, Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
+                                    color = if (selected) NowColor else TextMuted, fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
             }
-            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (error.isNotBlank()) Text(error, color = NowColor, fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) }
-                Button(onClick = { if (title.isBlank()) error = "Give this task a title." else onSave(TaskItem(initial?.id ?: System.currentTimeMillis().toString(), title.trim(), subject, if (hasDueDate) dueDate else null, initial?.reminderTime, initial?.isCompleted ?: false, notes.trim(), type)) }, shape = RoundedCornerShape(14.dp)) { Text("Save task") }
+                Spacer(Modifier.width(6.dp))
+                Button(
+                    onClick = {
+                        if (title.isBlank()) error = "Give this task a title."
+                        else onSave(TaskItem(
+                            initial?.id ?: System.currentTimeMillis().toString(), title.trim(), subject,
+                            if (hasDueDate) dueDate else null, initial?.reminderTime,
+                            initial?.isCompleted ?: false, notes.trim(), type
+                        ))
+                    },
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink)
+                ) { Text("Save task", fontWeight = FontWeight.SemiBold) }
             }
         }
     }
     if (chooseDate) {
         val state = rememberDatePickerState(initialSelectedDateMillis = dueDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(onDismissRequest = { chooseDate = false }, confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let { dueDate = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate(); hasDueDate = true }; chooseDate = false }) { Text("Set date") } }, dismissButton = { TextButton(onClick = { chooseDate = false }) { Text("Cancel") } }) { DatePicker(state = state, showModeToggle = false) }
+        DatePickerDialog(
+            onDismissRequest = { chooseDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let {
+                        dueDate = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                        hasDueDate = true
+                    }
+                    chooseDate = false
+                }) { Text("Set date", color = Accent) }
+            },
+            dismissButton = { TextButton(onClick = { chooseDate = false }) { Text("Cancel", color = TextMuted) } }
+        ) { DatePicker(state = state, showModeToggle = false) }
+    }
+}
+
+@Composable
+private fun SpeedDialAction(icon: @Composable () -> Unit, label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        color = Panel,
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3A2B21)),
+        shadowElevation = 7.dp
+    ) {
+        Row(
+            Modifier.padding(start = 15.dp, end = 13.dp, top = 11.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(label, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            icon()
+        }
     }
 }
 
