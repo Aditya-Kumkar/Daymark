@@ -1434,17 +1434,17 @@ private fun TaskListScreen(
         if (tasks.any { it.subjectId.isNotBlank() }) {
             val subjects = listOf("All") + tasks.map { it.subjectId }
                 .filter { it.isNotBlank() }.distinct().sorted()
-            BoxWithConstraints(
+            Box(
                 Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
                     Modifier
-                        .widthIn(max = maxWidth)
+                        .wrapContentWidth()
+                        .horizontalScroll(rememberScrollState())
                         .clip(RoundedCornerShape(20.dp))
                         .background(Panel)
                         .border(1.dp, Color(0xFF3A2B21), RoundedCornerShape(20.dp))
-                        .horizontalScroll(rememberScrollState())
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
