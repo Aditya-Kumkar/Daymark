@@ -90,7 +90,18 @@ data class CalendarEvent(
     val credits: String = "", val category: String = "", val courseOption: String = "",
     val classId: String = "", val faculty: String = "", val registeredAt: String = "",
     val attendance: String = "", val statusRef: String = ""
-)
+) {
+    val displayTitle: String
+        get() = when (title.trim().lowercase(Locale.ROOT)) {
+            "computational fluid dynamics" -> "CFD"
+            "manufacturing planning and control" -> "MPC"
+            "quality control and improvement" -> "QCI"
+            "computer aided design and finite element" -> "CAD/FEA"
+            "lean manufacturing" -> "Lean"
+            "mechatronics and measurement systems" -> "Mechatronics"
+            else -> title
+        }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -385,11 +396,11 @@ private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: (C
     val next = current ?: remaining.firstOrNull { it.start > now }
     val tomorrow = events.filter { it.date == today.plusDays(1) || it.recurringDays.contains(today.plusDays(1).dayOfWeek.value) }.sortedBy { it.start }.firstOrNull()
     val label = when {
-        current != null -> "Now: " + current.title + (current.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · ends " + current.end.format(timeFormat)
+        current != null -> "Now: " + current.displayTitle + (current.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · ends " + current.end.format(timeFormat)
         next != null -> {
             val mins = java.time.Duration.between(now, next.start).toMinutes().coerceAtLeast(0)
             val eta = if (mins >= 60) "${mins / 60}h" + if (mins % 60 > 0) " ${mins % 60}m" else "" else "${mins}m"
-            "Next: " + next.title + (next.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · in " + eta
+            "Next: " + next.displayTitle + (next.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · in " + eta
         }
         tomorrow != null -> "Done for today · First class ${tomorrow.start.format(timeFormat)}"
         else -> "No more classes today"
@@ -460,30 +471,28 @@ private fun Timeline(
     }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 7.dp)) {
-                Spacer(Modifier.width(labelWidth))
-                Row(Modifier.horizontalScroll(horizontal), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val stripDates = if (view == CalendarView.DAY) (-3L..3L).map { dates.first().plusDays(it) } else dates
-                    stripDates.forEach { date ->
-                        val isToday = date == today
-                        val selected = view == CalendarView.DAY && date == dates.first()
-                        Column(
-                            Modifier.width(if (view == CalendarView.DAY) 39.dp else dayWidth).clip(RoundedCornerShape(7.dp))
-                                .background(if (isToday) Accent.copy(alpha = 0.20f) else if (selected) Accent.copy(alpha = 0.10f) else Color.Transparent)
-                                .clickable { onDateSelected(date) }.padding(vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+            // Full-width header selector: do not inherit the timeline's hour-label gutter.
+            Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val stripDates = if (view == CalendarView.DAY) (-3L..3L).map { dates.first().plusDays(it) } else dates
+                stripDates.forEach { date ->
+                    val isToday = date == today
+                    val selected = view == CalendarView.DAY && date == dates.first()
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(7.dp))
+                            .background(if (isToday) Accent.copy(alpha = 0.20f) else if (selected) Accent.copy(alpha = 0.10f) else Color.Transparent)
+                            .clickable { onDateSelected(date) }.padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(if (view == CalendarView.THREE_DAY) date.dayOfWeek.name.take(3) else date.dayOfWeek.name.take(1),
+                            color = if (isToday || selected) Accent else TextMuted,
+                            fontSize = if (view == CalendarView.THREE_DAY) 10.sp else 11.sp, fontWeight = FontWeight.Bold)
+                        Box(
+                            Modifier.size(27.dp).clip(CircleShape)
+                                .background(if (isToday) Accent else Color.Transparent),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(if (view == CalendarView.THREE_DAY) date.dayOfWeek.name.take(3) else date.dayOfWeek.name.take(1),
-                                color = if (isToday || selected) Accent else TextMuted,
-                                fontSize = if (view == CalendarView.THREE_DAY) 10.sp else 11.sp, fontWeight = FontWeight.Bold)
-                            Box(
-                                Modifier.size(27.dp).clip(CircleShape)
-                                    .background(if (isToday) Accent else Color.Transparent),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(date.dayOfMonth.toString(), color = if (isToday) Color.White else if (selected) Accent else TextMain,
-                                    fontSize = 14.sp, fontWeight = if (isToday || selected) FontWeight.Bold else FontWeight.Medium)
-                            }
+                            Text(date.dayOfMonth.toString(), color = if (isToday) Color.White else if (selected) Accent else TextMain,
+                                fontSize = 14.sp, fontWeight = if (isToday || selected) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }
@@ -631,11 +640,15 @@ private fun WeekOverview(
 ) {
     val monday = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
     val today = LocalDate.now()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    var expandedDays by remember(monday) { mutableStateOf(emptySet<LocalDate>()) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         (0..6).forEach { offset ->
             val date = monday.plusDays(offset.toLong())
-            val dayEvents = events.filter { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }
-                .sortedBy { it.start }
+            val dayEvents = events.filter { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }.sortedBy { it.start }
+            val expanded = date in expandedDays
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .background(if (date == today) Accent.copy(alpha = 0.10f) else Panel)
@@ -651,21 +664,37 @@ private fun WeekOverview(
                     Text("No classes", color = TextMuted.copy(alpha = 0.7f), fontSize = 11.sp)
                 } else {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        dayEvents.take(3).forEach { event ->
+                        dayEvents.take(if (expanded) dayEvents.size else 3).forEachIndexed { index, event ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp))
                                     .background(event.color.copy(alpha = 0.17f))
-                                    .clickable { onEventClick(event) }.padding(horizontal = 7.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .clickable { onEventClick(event) }.padding(horizontal = 7.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Box(Modifier.size(5.dp).clip(CircleShape).background(event.color))
-                                Spacer(Modifier.width(6.dp))
                                 Text(event.start.format(timeFormat), color = TextMuted, fontSize = 9.sp)
-                                Spacer(Modifier.width(7.dp))
-                                Text(event.title, color = TextMain, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                Text(event.displayTitle, color = TextMain, fontSize = 10.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                if (event.room.isNotBlank()) Text(event.room, color = TextMuted, fontSize = 9.sp, maxLines = 1)
+                            }
+                            val next = dayEvents.getOrNull(index + 1)
+                            if (expanded && next != null) {
+                                val gap = java.time.Duration.between(event.end, next.start).toMinutes()
+                                if (gap >= 30) {
+                                    Text("Free · " + event.end.format(timeFormat) + "–" + next.start.format(timeFormat),
+                                        color = TextMuted.copy(alpha = 0.62f), fontSize = 9.sp,
+                                        modifier = Modifier.padding(start = 18.dp, top = 1.dp, bottom = 1.dp))
+                                }
                             }
                         }
-                        if (dayEvents.size > 3) Text("+${dayEvents.size - 3} more", color = TextMuted, fontSize = 9.sp)
+                        if (dayEvents.size > 3) {
+                            Text(if (expanded) "Show less" else "+ " + (dayEvents.size - 3) + " more",
+                                color = Accent.copy(alpha = 0.9f), fontSize = 9.sp, fontWeight = FontWeight.Medium,
+                                modifier = Modifier.clickable {
+                                    expandedDays = if (expanded) expandedDays - date else expandedDays + date
+                                }.padding(top = 2.dp, bottom = 1.dp))
+                        }
                     }
                 }
             }
@@ -680,6 +709,7 @@ private fun WeekOverview(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MonthGrid(
     anchor: LocalDate,
@@ -690,7 +720,8 @@ private fun MonthGrid(
     val first = anchor.withDayOfMonth(1)
     val offset = first.dayOfWeek.value - 1
     val days = (0 until 42).map { first.minusDays(offset.toLong()).plusDays(it.toLong()) }
-    Column(Modifier.fillMaxSize()) {
+    var selectedDate by remember(anchor.year, anchor.month) { mutableStateOf<LocalDate?>(null) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 104.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN").forEach {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -699,31 +730,86 @@ private fun MonthGrid(
             }
         }
         for (week in 0 until 6) {
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (column in 0 until 7) {
                     val date = days[week * 7 + column]
                     val inMonth = date.month == anchor.month
-                    val dayEvents = events.filter { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }
+                    val dayEvents = events.filter { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }.sortedBy { it.start }
+                    val recurring = dayEvents.filter { it.recurringDays.isNotEmpty() }
+                    val oneOff = dayEvents.filter { it.recurringDays.isEmpty() }
+                    val todayCell = date == LocalDate.now()
                     Column(
                         Modifier.weight(1f).fillMaxHeight().padding(bottom = 3.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (date == LocalDate.now()) Accent.copy(alpha = 0.13f) else Panel)
-                            .border(if (date == LocalDate.now()) 1.dp else 0.dp,
-                                if (date == LocalDate.now()) Accent.copy(alpha = 0.55f) else Color.Transparent,
-                                RoundedCornerShape(8.dp))
-                            .clickable { onDayClick(date) }.padding(4.dp)
+                            .background(if (todayCell) Accent.copy(alpha = 0.13f) else Panel)
+                            .border(if (todayCell) 1.dp else 0.dp,
+                                if (todayCell) Accent.copy(alpha = 0.55f) else Color.Transparent, RoundedCornerShape(8.dp))
+                            .clickable { selectedDate = date }.padding(4.dp)
                     ) {
-                        Text(date.dayOfMonth.toString(), color = if (!inMonth) TextMuted.copy(alpha = 0.35f) else if (date == LocalDate.now()) Accent else TextMain,
-                            fontSize = 11.sp, fontWeight = if (date == LocalDate.now()) FontWeight.Bold else FontWeight.Medium)
-                        dayEvents.take(3).forEach { event ->
-                            Box(
-                                Modifier.fillMaxWidth().padding(top = 3.dp).clip(RoundedCornerShape(3.dp))
-                                    .background(event.color.copy(alpha = 0.65f)).clickable { onEventClick(event) }.padding(horizontal = 2.dp, vertical = 2.dp)
-                            ) {
-                                Text(event.title.split(" ").take(2).joinToString(" ") { it.take(5) }, color = TextMain, fontSize = 7.sp, maxLines = 1)
+                        Text(date.dayOfMonth.toString(),
+                            color = if (!inMonth) TextMuted.copy(alpha = 0.35f) else if (todayCell) Accent else TextMain,
+                            fontSize = 11.sp, fontWeight = if (todayCell) FontWeight.Bold else FontWeight.Medium)
+                        Spacer(Modifier.height(5.dp))
+                        if (recurring.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                recurring.take(5).forEach { event ->
+                                    Box(Modifier.size(5.dp).clip(CircleShape).background(event.color.copy(alpha = 0.42f)))
+                                }
+                                if (recurring.size > 5) Text("+ " + (recurring.size - 5), color = TextMuted.copy(alpha = 0.5f), fontSize = 7.sp)
                             }
                         }
-                        if (dayEvents.size > 3) Text("+${dayEvents.size - 3}", color = TextMuted, fontSize = 7.sp)
+                        oneOff.take(3).forEach { event ->
+                            Box(Modifier.fillMaxWidth(0.78f).padding(top = 3.dp).height(3.dp)
+                                .clip(RoundedCornerShape(3.dp)).background(event.color.copy(alpha = 0.92f)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    selectedDate?.let { date ->
+        val agenda = events.filter { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }.sortedBy { it.start }
+        ModalBottomSheet(
+            onDismissRequest = { selectedDate = null },
+            containerColor = Panel,
+            contentColor = TextMain
+        ) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())),
+                            color = TextMain, fontFamily = FontFamily.Serif, fontSize = 22.sp)
+                        Text(if (agenda.isEmpty()) "No scheduled events" else agenda.size.toString() + " scheduled " + if (agenda.size == 1) "event" else "events",
+                            color = TextMuted, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = { selectedDate = null; onDayClick(date) }) { Text("Open day", color = Accent) }
+                }
+                if (agenda.isEmpty()) {
+                    Text("A clear day. Nothing is scheduled here.", color = TextMuted, fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 12.dp))
+                } else {
+                    agenda.forEach { event ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                                .background(event.color.copy(alpha = 0.15f))
+                                .clickable { selectedDate = null; onEventClick(event) }
+                                .padding(horizontal = 11.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(Modifier.width(3.dp).height(34.dp).clip(RoundedCornerShape(3.dp)).background(event.color))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(event.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(event.start.format(timeFormat) + " – " + event.end.format(timeFormat),
+                                    color = TextMuted, fontSize = 11.sp)
+                            }
+                            if (event.room.isNotBlank()) Text(event.room, color = TextMuted, fontSize = 11.sp)
+                        }
                     }
                 }
             }
@@ -772,7 +858,7 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
             horizontalAlignment = Alignment.Start
         ) {
             if (compact) {
-                Text(event.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                Text(event.displayTitle, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                 if (event.room.isNotBlank()) {
                     Text(event.room, color = TextMuted, fontSize = 11.sp, maxLines = 1,
@@ -781,13 +867,13 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
             } else if (tinyEvent) {
                 // Very short events stay tappable, but only show the title until opened.
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                    Text(event.title, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    Text(event.displayTitle, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else if (shortEvent) {
                 // 25–44 minute events use one centered row to avoid vertical clipping.
                 Row(Modifier.fillMaxWidth().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(event.title, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    Text(event.displayTitle, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))
                     if (event.room.isNotBlank()) {
@@ -801,7 +887,7 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(event.title, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    Text(event.displayTitle, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f))
                     if (event.room.isNotBlank()) {
