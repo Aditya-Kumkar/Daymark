@@ -1035,6 +1035,7 @@ private fun TaskListScreen(tasks: List<TaskItem>, onToggle: (TaskItem) -> Unit, 
     val today = LocalDate.now()
     val filtered = tasks.filter { subjectFilter.isBlank() || it.subjectId == subjectFilter }
     val groups = listOf(
+        "Overdue" to filtered.filter { !it.isCompleted && it.dueDate != null && it.dueDate < today }.sortedBy { it.dueDate },
         "Today" to filtered.filter { !it.isCompleted && it.dueDate == today },
         "Upcoming" to filtered.filter { !it.isCompleted && it.dueDate != null && it.dueDate > today }.sortedBy { it.dueDate },
         "Anytime" to filtered.filter { !it.isCompleted && it.dueDate == null },
