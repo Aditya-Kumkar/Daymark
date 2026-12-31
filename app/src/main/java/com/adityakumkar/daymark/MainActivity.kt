@@ -274,36 +274,12 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.72f), Ink)))
             )
             val dueCount = tasks.count { !it.isCompleted && it.dueDate == LocalDate.now() }
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Box {
-                    Surface(
-                        onClick = { isTasksMode = !isTasksMode },
-                        modifier = Modifier.size(56.dp),
-                        color = Color(0xFF211711), shape = CircleShape,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF4A3426)),
-                        shadowElevation = 8.dp
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.CheckCircleOutline, "Tasks", tint = if (isTasksMode) Accent else TextMuted, modifier = Modifier.size(23.dp))
-                        }
-                    }
-                    if (dueCount > 0) {
-                        Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
-                            .size(19.dp).clip(CircleShape).background(Accent)
-                            .border(1.5.dp, Ink, CircleShape), contentAlignment = Alignment.Center) {
-                            Text(if (dueCount > 9) "9+" else dueCount.toString(), color = Ink, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                WorkspaceSwitcher(isTasksMode, calendarView, taskFilter,
-                    onCalendarSelect = { calendarView = it }, onTaskFilter = { taskFilter = it })
-                Spacer(Modifier.size(56.dp))
-            }
+            WorkspaceSwitcher(
+                isTasksMode, calendarView, taskFilter,
+                onCalendarSelect = { calendarView = it }, onTaskFilter = { taskFilter = it },
+                modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding()
+                    .padding(start = 16.dp, bottom = 18.dp)
+            )
             val fabRotation by animateFloatAsState(
                 targetValue = if (fabExpanded) 45f else 0f,
                 animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
@@ -350,6 +326,30 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         contentDescription = if (fabExpanded) "Close quick actions" else "Quick actions",
                         modifier = Modifier.graphicsLayer { rotationZ = fabRotation }
                     )
+                }
+                Spacer(Modifier.height(12.dp))
+                val dueCount = tasks.count { !it.isCompleted && it.dueDate == LocalDate.now() }
+                Box {
+                    Surface(
+                        onClick = { isTasksMode = !isTasksMode },
+                        modifier = Modifier.size(56.dp),
+                        color = Color(0xFF211711), shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF4A3426)),
+                        shadowElevation = 8.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.CheckCircleOutline, "Tasks",
+                                tint = if (isTasksMode) Accent else TextMuted, modifier = Modifier.size(23.dp))
+                        }
+                    }
+                    if (dueCount > 0) {
+                        Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
+                            .size(19.dp).clip(CircleShape).background(Accent)
+                            .border(1.5.dp, Ink, CircleShape), contentAlignment = Alignment.Center) {
+                            Text(if (dueCount > 9) "9+" else dueCount.toString(), color = Ink,
+                                fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
 
@@ -672,7 +672,7 @@ private fun Timeline(
         .filter { it.end > now }.minByOrNull { it.start }
     val labelWidth = 48.dp
     // Extra scroll runway lets the final time slots clear the floating navigation controls.
-    val totalHeight = HourHeight * (EndHour - StartHour) + 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val totalHeight = HourHeight * (EndHour - StartHour) + 140.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val dayWidth = if (view == CalendarView.DAY) (maxWidth - labelWidth) else 98.dp
     val density = LocalDensity.current
