@@ -1433,40 +1433,30 @@ private fun TaskListScreen(
                     Text(heading, color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     items.forEach { task ->
                         var isCompleting by remember(task.id) { mutableStateOf(false) }
+                        var completionReady by remember(task.id) { mutableStateOf(false) }
                         val progress = remember(task.id) { Animatable(0f) }
                         val haptics = LocalHapticFeedback.current
+                        LaunchedEffect(isCompleting) {
+                            if (isCompleting) {
+                                progress.animateTo(1f, tween(650))
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                completionReady = true
+                                delay(210)
+                                onToggle(task)
+                            }
+                        }
                         AnimatedVisibility(
-                            visible = !isCompleting,
+                            visible = !completionReady,
                             exit = fadeOut(tween(140)) + shrinkVertically(tween(190))
                         ) {
                             Box(
                                 Modifier.fillMaxWidth().heightIn(min = 72.dp)
                                     .clip(RoundedCornerShape(16.dp)).background(Panel)
                                     .pointerInput(task.id) {
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            val releasedBeforeLongPress = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                                while (true) {
-                                                    val event = awaitPointerEvent()
-                                                    val pointer = event.changes.firstOrNull { it.id == down.id }
-                                                        ?: return@withTimeoutOrNull true
-                                                    if (!pointer.pressed) return@withTimeoutOrNull true
-                                                }
-                                                @Suppress("UNREACHABLE_CODE")
-                                                false
-                                            } ?: false
-
-                                            if (releasedBeforeLongPress) {
-                                                progress.snapTo(0f)
-                                                onEdit(task)
-                                            } else if (!isCompleting) {
-                                                progress.animateTo(1f, tween(650))
-                                                isCompleting = true
-                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                delay(210)
-                                                onToggle(task)
-                                            }
-                                        }
+                                        detectTapGestures(
+                                            onTap = { if (!isCompleting) onEdit(task) },
+                                            onLongPress = { if (!isCompleting) isCompleting = true }
+                                        )
                                     }
                             ) {
                                 Box(
