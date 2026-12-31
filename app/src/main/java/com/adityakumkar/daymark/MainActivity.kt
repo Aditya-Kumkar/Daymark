@@ -1432,10 +1432,35 @@ private fun TaskListScreen(
             }
         }
         if (tasks.any { it.subjectId.isNotBlank() }) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(subjectFilter.isBlank(), { subjectFilter = "" }, label = { Text("All") })
-                tasks.map { it.subjectId }.filter { it.isNotBlank() }.distinct().sorted().forEach { subject ->
-                    FilterChip(subjectFilter == subject, { subjectFilter = subject }, label = { Text(subject) })
+            val subjects = listOf("All") + tasks.map { it.subjectId }
+                .filter { it.isNotBlank() }.distinct().sorted()
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Panel)
+                    .border(1.dp, TextMuted.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                subjects.forEach { subject ->
+                    val selected = if (subject == "All") subjectFilter.isBlank() else subjectFilter == subject
+                    Box(
+                        Modifier.clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) Accent.copy(alpha = 0.19f) else Color.Transparent)
+                            .clickable { subjectFilter = if (subject == "All") "" else subject }
+                            .padding(horizontal = 17.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            subject,
+                            color = if (selected) NowColor else TextMuted,
+                            fontSize = 14.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
