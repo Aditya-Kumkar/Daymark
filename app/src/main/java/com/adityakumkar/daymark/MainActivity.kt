@@ -447,10 +447,11 @@ private fun ViewSwitcher(selected: CalendarView, onSelect: (CalendarView) -> Uni
 @Composable
 private fun WorkspaceSwitcher(
     isTasksMode: Boolean, calendarView: CalendarView, taskFilter: String,
-    onCalendarSelect: (CalendarView) -> Unit, onTaskFilter: (String) -> Unit
+    onCalendarSelect: (CalendarView) -> Unit, onTaskFilter: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
-    Surface(color = Color(0xFF1E1814), shape = RoundedCornerShape(25.dp),
+    Surface(modifier = modifier, color = Color(0xFF1E1814), shape = RoundedCornerShape(25.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF332922)), shadowElevation = 8.dp) {
         AnimatedContent(
             targetState = isTasksMode,
