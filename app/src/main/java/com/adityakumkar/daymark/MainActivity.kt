@@ -1445,21 +1445,21 @@ private fun TaskListScreen(
                     Text(heading, color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     items.forEach { task ->
                         var isCompleting by remember(task.id) { mutableStateOf(false) }
-                        var completionSent by remember(task.id) { mutableStateOf(false) }
                         val progress by animateFloatAsState(
                             targetValue = if (isCompleting) 1f else 0f,
                             animationSpec = tween(durationMillis = 650),
                             label = "task-completion-fill"
                         )
                         val haptics = LocalHapticFeedback.current
-                        LaunchedEffect(progress, isCompleting) {
-                            if (isCompleting && progress >= 0.999f && !completionSent) {
-                                completionSent = true
+                        // Key only on the gesture state. Do not restart this coroutine on
+                        // every animation frame; the previous progress-keyed effect could
+                        // be cancelled repeatedly while the fill was moving.
+                        LaunchedEffect(isCompleting, task.id) {
+                            if (isCompleting) {
+                                delay(700)
                                 runCatching {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 }
-                                // Keep the fully-filled card visible briefly, then remove it.
-                                // Deletion is persisted by the parent onDelete callback.
                                 delay(180)
                                 onDelete(task)
                             }
