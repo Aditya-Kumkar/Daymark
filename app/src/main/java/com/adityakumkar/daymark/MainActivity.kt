@@ -1458,10 +1458,10 @@ private fun TaskListScreen(
                                 runCatching {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 }
-                                delay(160)
-                                onToggle(task)
-                                // Return the fill to the card's original surface after marking done.
-                                isCompleting = false
+                                // Keep the fully-filled card visible briefly, then remove it.
+                                // Deletion is persisted by the parent onDelete callback.
+                                delay(180)
+                                onDelete(task)
                             }
                         }
                         Box(
