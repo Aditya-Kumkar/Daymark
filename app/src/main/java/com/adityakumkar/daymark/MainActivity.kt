@@ -346,25 +346,11 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                             }
                         }
                     }
-                    AnimatedVisibility(
-                        visible = fabExpanded,
-                        modifier = Modifier.align(Alignment.BottomEnd).offset(y = (-132).dp),
-                        enter = fadeIn(tween(150)) + expandVertically(tween(210), expandFrom = Alignment.Bottom),
-                        exit = fadeOut(tween(100)) + shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom)
-                    ) {
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            SpeedDialAction(
-                                icon = { Icon(Icons.Filled.Event, null, tint = Accent, modifier = Modifier.size(19.dp)) },
-                                label = "New Event",
-                                onClick = { fabExpanded = false; editing = null; showEditor = true }
-                            )
-                            SpeedDialAction(
-                                icon = { Icon(Icons.Rounded.CheckCircleOutline, null, tint = Accent, modifier = Modifier.size(19.dp)) },
-                                label = "New Task",
-                                onClick = { fabExpanded = false; editingTask = null; showQuickAdd = true }
-                            )
-                        }
-                    }
+                    SpeedDialMenu(
+                        expanded = fabExpanded,
+                        onNewEvent = { fabExpanded = false; editing = null; showEditor = true },
+                        onNewTask = { fabExpanded = false; editingTask = null; showQuickAdd = true }
+                    )
                 }
             }
 
@@ -1325,6 +1311,35 @@ private fun QuickAddSheet(
             },
             dismissButton = { TextButton(onClick = { chooseDate = false }) { Text("Cancel", color = TextMuted) } }
         ) { DatePicker(state = state, showModeToggle = false) }
+    }
+}
+
+@Composable
+private fun SpeedDialMenu(
+    expanded: Boolean,
+    onNewEvent: () -> Unit,
+    onNewTask: () -> Unit
+) {
+    Box(Modifier.size(56.dp)) {
+        AnimatedVisibility(
+            visible = expanded,
+            modifier = Modifier.align(Alignment.BottomEnd).offset(y = (-132).dp),
+            enter = fadeIn(tween(150)) + expandVertically(tween(210), expandFrom = Alignment.Bottom),
+            exit = fadeOut(tween(100)) + shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom)
+        ) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                SpeedDialAction(
+                    icon = { Icon(Icons.Filled.Event, null, tint = Accent, modifier = Modifier.size(19.dp)) },
+                    label = "New Event",
+                    onClick = onNewEvent
+                )
+                SpeedDialAction(
+                    icon = { Icon(Icons.Rounded.CheckCircleOutline, null, tint = Accent, modifier = Modifier.size(19.dp)) },
+                    label = "New Task",
+                    onClick = onNewTask
+                )
+            }
+        }
     }
 }
 
