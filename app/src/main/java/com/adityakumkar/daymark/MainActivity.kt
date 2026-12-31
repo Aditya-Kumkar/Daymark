@@ -1320,7 +1320,7 @@ private fun SpeedDialMenu(
     onNewEvent: () -> Unit,
     onNewTask: () -> Unit
 ) {
-    Box(Modifier.size(56.dp)) {
+    Box(Modifier.requiredSize(width = 180.dp, height = 150.dp)) {
         AnimatedVisibility(
             visible = expanded,
             modifier = Modifier.align(Alignment.BottomEnd).offset(y = (-132).dp),
