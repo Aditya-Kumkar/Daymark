@@ -582,7 +582,7 @@ private fun Timeline(
         .filter { it.end > now }.minByOrNull { it.start }
     val labelWidth = 48.dp
     // Extra scroll runway lets the final time slots clear the floating navigation controls.
-    val totalHeight = HourHeight * (EndHour - StartHour) + 104.dp
+    val totalHeight = HourHeight * (EndHour - StartHour) + 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val dayWidth = if (view == CalendarView.DAY) (maxWidth - labelWidth) else 98.dp
     val density = LocalDensity.current
@@ -665,8 +665,6 @@ private fun Timeline(
             }
         }
         NextUpStrip(events, now, onClick = onNextUpClick)
-        val dueToday = tasks.filter { it.dueDate == today && !it.isCompleted }
-        if (dueToday.isNotEmpty()) DueTodayStrip(dueToday, onTaskToggle)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxSize().graphicsLayer { translationX = dragOffset }
             .pointerInput(view, dates) {
@@ -790,7 +788,7 @@ private fun WeekOverview(
     val today = LocalDate.now()
     var expandedDays by remember(monday) { mutableStateOf(emptySet<LocalDate>()) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 104.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         (0..6).forEach { offset ->
@@ -872,7 +870,7 @@ private fun MonthGrid(
     val offset = first.dayOfWeek.value - 1
     val days = (0 until 42).map { first.minusDays(offset.toLong()).plusDays(it.toLong()) }
     var selectedDate by remember(anchor.year, anchor.month) { mutableStateOf<LocalDate?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 104.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN").forEach {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -1388,38 +1386,82 @@ private fun SpeedDialAction(icon: @Composable () -> Unit, label: String, onClick
 }
 
 @Composable
-private fun TaskListScreen(tasks: List<TaskItem>, onToggle: (TaskItem) -> Unit, onEdit: (TaskItem) -> Unit, onDelete: (TaskItem) -> Unit) {
+private fun TaskListScreen(
+    tasks: List<TaskItem>, filter: String,
+    onToggle: (TaskItem) -> Unit, onEdit: (TaskItem) -> Unit, onDelete: (TaskItem) -> Unit
+) {
     var subjectFilter by remember { mutableStateOf("") }
     val today = LocalDate.now()
     val filtered = tasks.filter { subjectFilter.isBlank() || it.subjectId == subjectFilter }
-    val groups = listOf(
+    val visible = when (filter) {
+        "Today" -> filtered.filter { !it.isCompleted && it.dueDate == today }
+        "Upcoming" -> filtered.filter { !it.isCompleted && (it.dueDate == null || it.dueDate > today) }
+        else -> filtered.filter { !it.isCompleted && it.type == "review_topic" }
+    }
+    val groups = if (filter == "Today") listOf(
         "Overdue" to filtered.filter { !it.isCompleted && it.dueDate != null && it.dueDate < today }.sortedBy { it.dueDate },
-        "Today" to filtered.filter { !it.isCompleted && it.dueDate == today },
-        "Upcoming" to filtered.filter { !it.isCompleted && it.dueDate != null && it.dueDate > today }.sortedBy { it.dueDate },
-        "Anytime" to filtered.filter { !it.isCompleted && it.dueDate == null },
-        "Completed" to filtered.filter { it.isCompleted })
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        "Today" to visible
+    ) else listOf(filter to visible)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+        verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text("Tasks", color = TextMain, fontFamily = FontFamily.Serif, fontSize = 27.sp); Text("${filtered.count { !it.isCompleted }} still on your list", color = TextMuted, fontSize = 11.sp) }
-            Text("${tasks.count { !it.isCompleted }} open", color = Accent, fontSize = 11.sp)
+            Column(Modifier.weight(1f)) {
+                Text("Your tasks", color = TextMain, fontFamily = FontFamily.Serif, fontSize = 27.sp)
+                Text("${filtered.count { !it.isCompleted }} still on your list", color = TextMuted, fontSize = 12.sp)
+            }
+            Text("${visible.size} shown", color = Accent, fontSize = 12.sp)
         }
         if (tasks.any { it.subjectId.isNotBlank() }) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(subjectFilter.isBlank(), { subjectFilter = "" }, label = { Text("All") })
-            tasks.map { it.subjectId }.filter { it.isNotBlank() }.distinct().sorted().forEach { s -> FilterChip(subjectFilter == s, { subjectFilter = s }, label = { Text(s) }) }
+            tasks.map { it.subjectId }.filter { it.isNotBlank() }.distinct().sorted().forEach { subject ->
+                FilterChip(subjectFilter == subject, { subjectFilter = subject }, label = { Text(subject) })
+            }
         }
         groups.forEach { (heading, items) ->
-            if (items.isNotEmpty() || heading != "Completed") Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(heading.uppercase(Locale.ROOT), color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                if (items.isEmpty()) Text(if (heading == "Today") "Nothing due today." else "Nothing here yet.", color = TextMuted.copy(alpha = 0.65f), fontSize = 11.sp)
+                if (items.isEmpty()) Text("Nothing here yet.", color = TextMuted.copy(alpha = 0.7f), fontSize = 13.sp)
                 items.forEach { task ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel).clickable { onEdit(task) }.padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(task.isCompleted, { onToggle(task) })
-                        Column(Modifier.weight(1f).padding(start = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(task.title, color = if (task.isCompleted) TextMuted else TextMain, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, textDecoration = if (task.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-                            val meta = listOfNotNull(task.subjectId.takeIf { it.isNotBlank() }, task.dueDate?.format(DateTimeFormatter.ofPattern("EEE, d MMM")), task.notes.takeIf { it.isNotBlank() }).joinToString(" · ")
-                            if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    var holding by remember(task.id) { mutableStateOf(false) }
+                    val progress = remember(task.id) { Animatable(0f) }
+                    val scope = rememberCoroutineScope()
+                    val haptics = LocalHapticFeedback.current
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(13.dp))
+                            .background(Panel).pointerInput(task.id) {
+                                detectTapGestures(
+                                    onLongPress = {
+                                        holding = true
+                                        scope.launch {
+                                            progress.snapTo(0f)
+                                            progress.animateTo(1f, tween(650))
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onToggle(task)
+                                            holding = false
+                                            progress.snapTo(0f)
+                                        }
+                                    },
+                                    onPress = { try { awaitRelease() } finally { if (holding) { scope.launch { progress.animateTo(0f, tween(100)) }; holding = false } } },
+                                    onTap = { onEdit(task) }
+                                )
+                            }.padding(horizontal = 13.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(23.dp).clip(CircleShape).border(1.dp, Accent.copy(alpha = 0.8f), CircleShape), contentAlignment = Alignment.Center) {
+                            if (task.isCompleted) Icon(Icons.Default.Check, null, tint = Accent, modifier = Modifier.size(15.dp))
                         }
-                        IconButton(onClick = { onDelete(task) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.DeleteOutline, "Delete task", tint = TextMuted, modifier = Modifier.size(17.dp)) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(task.title, color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val meta = listOfNotNull(task.subjectId.takeIf { it.isNotBlank() }, task.dueDate?.format(DateTimeFormatter.ofPattern("EEE, d MMM")), task.notes.takeIf { it.isNotBlank() }).joinToString(" · ")
+                            if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = { onDelete(task) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Default.DeleteOutline, "Delete task", tint = TextMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(Color(0xFF33261E))) {
+                        Box(Modifier.fillMaxWidth(progress.value).fillMaxHeight().background(Accent))
                     }
                 }
             }
