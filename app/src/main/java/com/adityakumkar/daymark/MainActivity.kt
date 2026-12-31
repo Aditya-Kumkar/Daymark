@@ -113,9 +113,11 @@ private fun loadTasks(p: SharedPreferences): List<TaskItem> {
     val raw = p.getString("tasks", null) ?: return emptyList()
     return runCatching { val a = JSONArray(raw); (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
+        val dueRaw = if (o.isNull("dueDate")) "" else o.optString("dueDate", "")
+        val reminderRaw = if (o.isNull("reminderTime")) "" else o.optString("reminderTime", "")
         TaskItem(o.getString("id"), o.getString("title"), o.optString("subjectId", ""),
-            o.optString("dueDate", "").takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) },
-            o.optString("reminderTime", "").takeIf { it.isNotBlank() }?.let { LocalTime.parse(it) },
+            dueRaw.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) },
+            reminderRaw.takeIf { it.isNotBlank() }?.let { LocalTime.parse(it) },
             o.optBoolean("isCompleted", false), o.optString("notes", ""), o.optString("type", "todo"))
     } }.getOrDefault(emptyList())
 }
