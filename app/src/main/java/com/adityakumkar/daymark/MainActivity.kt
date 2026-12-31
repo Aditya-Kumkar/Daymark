@@ -366,6 +366,11 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
 
             if (showQuickAdd) QuickAddSheet(editingTask, events.map { it.displayTitle }.distinct().sorted(), anchor,
                 onDismiss = { showQuickAdd = false; editingTask = null },
+                onDelete = {
+                    editingTask?.let { task -> tasks = tasks.filterNot { it.id == task.id }; saveTasks(preferences, tasks) }
+                    showQuickAdd = false
+                    editingTask = null
+                },
                 onSave = { t -> tasks = if (tasks.any { it.id == t.id }) tasks.map { if (it.id == t.id) t else it } else tasks + t; saveTasks(preferences,tasks); showQuickAdd = false; editingTask = null })
             if (showEditor) {
                 EventEditor(
@@ -1142,6 +1147,7 @@ private fun QuickAddSheet(
     subjects: List<String>,
     defaultDate: LocalDate,
     onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     onSave: (TaskItem) -> Unit
 ) {
     var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
@@ -1277,6 +1283,10 @@ private fun QuickAddSheet(
             if (error.isNotBlank()) Text(error, color = NowColor, fontSize = 11.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically) {
+                if (initial != null && onDelete != null) {
+                    TextButton(onClick = onDelete) { Text("Delete task", color = NowColor.copy(alpha = 0.8f), fontSize = 14.sp) }
+                    Spacer(Modifier.weight(1f))
+                }
                 TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) }
                 Spacer(Modifier.width(6.dp))
                 Button(
