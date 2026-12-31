@@ -437,7 +437,8 @@ private fun Timeline(
     val nextClass = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
         .filter { it.end > now }.minByOrNull { it.start }
     val labelWidth = 48.dp
-    val totalHeight = HourHeight * (EndHour - StartHour)
+    // Extra scroll runway lets the final time slots clear the floating navigation controls.
+    val totalHeight = HourHeight * (EndHour - StartHour) + 104.dp
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val dayWidth = if (view == CalendarView.DAY) (maxWidth - labelWidth) else 98.dp
     val density = LocalDensity.current
