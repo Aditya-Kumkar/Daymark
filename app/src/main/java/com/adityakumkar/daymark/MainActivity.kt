@@ -233,7 +233,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(116.dp)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.72f), Ink)))
             )
-            ViewSwitcher(
+            if (!showTasks) ViewSwitcher(
                 selected = calendarView,
                 onSelect = { calendarView = it },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
@@ -244,7 +244,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 containerColor = Accent, contentColor = Ink,
                 modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
                     .padding(end = 20.dp, bottom = 20.dp)
-            ) { Icon(Icons.Default.Add, contentDescription = "Add event") }
+            ) { Icon(Icons.Default.Add, contentDescription = if (showTasks) "Add task" else "Quick add") }
 
             if (showQuickAdd) QuickAddSheet(editingTask, events.map { it.displayTitle }.distinct().sorted(), anchor,
                 onDismiss = { showQuickAdd = false; editingTask = null },
