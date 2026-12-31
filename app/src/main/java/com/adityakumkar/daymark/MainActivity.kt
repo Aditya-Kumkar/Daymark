@@ -1440,8 +1440,8 @@ private fun TaskListScreen(
             ) {
                 Row(
                     Modifier
-                        .wrapContentWidth()
                         .horizontalScroll(rememberScrollState())
+                        .width(IntrinsicSize.Max)
                         .clip(RoundedCornerShape(20.dp))
                         .background(Panel)
                         .border(1.dp, Color(0xFF3A2B21), RoundedCornerShape(20.dp))
