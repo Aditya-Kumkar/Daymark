@@ -281,6 +281,11 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         .clickable { fabExpanded = false }
                 )
             }
+            val fabRotation by animateFloatAsState(
+                targetValue = if (fabExpanded) 45f else 0f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                label = "daymark-fab-rotation"
+            )
             Row(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 18.dp),
