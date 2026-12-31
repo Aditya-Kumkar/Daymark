@@ -1207,34 +1207,38 @@ private fun QuickAddSheet(
                         Text("Remove", color = TextMuted.copy(alpha = 0.72f), fontSize = 12.sp)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(Modifier.fillMaxWidth().height(42.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     val today = LocalDate.now()
                     listOf("Today" to today, "Tomorrow" to today.plusDays(1)).forEach { (label, date) ->
                         val selected = hasDueDate && dueDate == date
                         Surface(
                             onClick = { hasDueDate = true; dueDate = date },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                             shape = RoundedCornerShape(50),
                             color = if (selected) Accent.copy(alpha = 0.18f) else Ink.copy(alpha = 0.72f),
                             border = androidx.compose.foundation.BorderStroke(
                                 1.dp, if (selected) Accent.copy(alpha = 0.32f) else Color(0xFF332922)
                             )
                         ) {
-                            Text(label, Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                color = if (selected) Accent else TextMuted, fontSize = 11.sp)
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(label, color = if (selected) Accent else TextMuted, fontSize = 12.sp, maxLines = 1)
+                            }
                         }
                     }
                     val picked = hasDueDate && dueDate != today && dueDate != today.plusDays(1)
                     Surface(
                         onClick = { chooseDate = true },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                         shape = RoundedCornerShape(50),
                         color = if (picked) Accent.copy(alpha = 0.18f) else Ink.copy(alpha = 0.72f),
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp, if (picked) Accent.copy(alpha = 0.32f) else Color(0xFF332922)
                         )
                     ) {
-                        Text(if (picked) dueDate.format(DateTimeFormatter.ofPattern("d MMM")) else "Pick date",
-                            Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                            color = if (picked) Accent else TextMuted, fontSize = 11.sp)
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(if (picked) dueDate.format(DateTimeFormatter.ofPattern("d MMM")) else "Pick date",
+                                color = if (picked) Accent else TextMuted, fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -1346,89 +1350,115 @@ private fun TaskListScreen(
         if (overdue.isNotEmpty()) add("Overdue" to overdue)
         add("Today" to visible)
     } else listOf(filter to visible)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .pointerInput(anchor) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                var dx = 0f
-                var dy = 0f
-                var done = false
-                while (!done) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    dx = change.position.x - down.position.x
-                    dy = change.position.y - down.position.y
-                    if (!change.pressed) {
-                        if (kotlin.math.abs(dx) > size.width * 0.22f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
-                            onSwipe(if (dx < 0f) 1 else -1)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .pointerInput(anchor) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var dx = 0f
+                    var dy = 0f
+                    var finished = false
+                    while (!finished) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        dx = change.position.x - down.position.x
+                        dy = change.position.y - down.position.y
+                        if (!change.pressed) {
+                            if (kotlin.math.abs(dx) > size.width * 0.22f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
+                                onSwipe(if (dx < 0f) 1 else -1)
+                            }
+                            finished = true
                         }
-                        done = true
                     }
                 }
-            }
-        }.padding(bottom = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
-        verticalArrangement = Arrangement.spacedBy(13.dp)) {
+            }.padding(bottom = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Your tasks", color = TextMain, fontFamily = FontFamily.Serif, fontSize = 21.sp)
-                Text("${visible.size} due ${if (filter == "Today") "today" else filter.lowercase(Locale.ROOT)} · ${filtered.count { !it.isCompleted }} total", color = TextMuted, fontSize = 12.sp)
+                Text("${visible.size} due ${if (filter == "Today") "today" else filter.lowercase(Locale.ROOT)} · ${filtered.count { !it.isCompleted }} total",
+                    color = TextMuted, fontSize = 12.sp)
             }
         }
-        if (tasks.any { it.subjectId.isNotBlank() }) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(subjectFilter.isBlank(), { subjectFilter = "" }, label = { Text("All") })
-            tasks.map { it.subjectId }.filter { it.isNotBlank() }.distinct().sorted().forEach { subject ->
-                FilterChip(subjectFilter == subject, { subjectFilter = subject }, label = { Text(subject) })
+        if (tasks.any { it.subjectId.isNotBlank() }) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(subjectFilter.isBlank(), { subjectFilter = "" }, label = { Text("All") })
+                tasks.map { it.subjectId }.filter { it.isNotBlank() }.distinct().sorted().forEach { subject ->
+                    FilterChip(subjectFilter == subject, { subjectFilter = subject }, label = { Text(subject) })
+                }
             }
         }
         groups.forEach { (heading, items) ->
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(heading, color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                items.forEach { task ->
-                    var holding by remember(task.id) { mutableStateOf(false) }
-                    val progress = remember(task.id) { Animatable(0f) }
-                    val scope = rememberCoroutineScope()
-                    val haptics = LocalHapticFeedback.current
-                    Box(
-                        Modifier.fillMaxWidth().heightIn(min = 72.dp)
-                            .clip(RoundedCornerShape(16.dp)).background(Panel)
-                            .pointerInput(task.id) {
-                                detectTapGestures(
-                                    onPress = {
-                                        progress.snapTo(0f)
-                                        val fillJob = scope.launch { progress.animateTo(1f, tween(600)) }
-                                        val released = try { awaitRelease(); true } catch (_: CancellationException) { false }
-                                        if (released && progress.value >= 0.99f) {
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onToggle(task)
-                                        } else {
-                                            fillJob.cancel()
-                                            progress.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 420f))
-                                        }
-                                    },
-                                    onTap = { onEdit(task) }
-                                )
-                            }
-                    ) {
-                        Box(
-                            Modifier.fillMaxHeight().fillMaxWidth(progress.value)
-                                .align(Alignment.CenterStart).background(Accent.copy(alpha = 0.88f))
-                        )
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically
+            if (items.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(heading, color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    items.forEach { task ->
+                        var isCompleting by remember(task.id) { mutableStateOf(false) }
+                        var holdTriggered by remember(task.id) { mutableStateOf(false) }
+                        val progress = remember(task.id) { Animatable(0f) }
+                        val scope = rememberCoroutineScope()
+                        val haptics = LocalHapticFeedback.current
+                        AnimatedVisibility(
+                            visible = !isCompleting,
+                            exit = fadeOut(tween(140)) + shrinkVertically(tween(190))
                         ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(task.title, color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.Medium,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                val meta = listOfNotNull(task.subjectId.takeIf { it.isNotBlank() },
-                                    task.dueDate?.format(DateTimeFormatter.ofPattern("EEE, d MMM")),
-                                    task.notes.takeIf { it.isNotBlank() }).joinToString(" · ")
-                                if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 15.sp,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            IconButton(onClick = { onDelete(task) }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Default.DeleteOutline, "Delete task",
-                                    tint = TextMuted.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
+                            Box(
+                                Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                                    .clip(RoundedCornerShape(16.dp)).background(Panel)
+                                    .pointerInput(task.id) {
+                                        detectTapGestures(
+                                            onPress = {
+                                                holdTriggered = false
+                                                progress.snapTo(0f)
+                                                val fillJob = scope.launch { progress.animateTo(1f, tween(600)) }
+                                                try {
+                                                    awaitRelease()
+                                                } finally {
+                                                    fillJob.cancel()
+                                                    if (!holdTriggered) {
+                                                        scope.launch {
+                                                            progress.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 420f))
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            onTap = { if (!isCompleting) onEdit(task) },
+                                            onLongPress = {
+                                                if (!holdTriggered && !isCompleting) {
+                                                    holdTriggered = true
+                                                    scope.launch {
+                                                        progress.animateTo(1f, tween(90))
+                                                        isCompleting = true
+                                                        delay(140)
+                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        onToggle(task)
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
+                            ) {
+                                Box(
+                                    Modifier.fillMaxHeight().fillMaxWidth(progress.value)
+                                        .align(Alignment.CenterStart).background(Accent.copy(alpha = 0.88f))
+                                )
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        task.title, color = TextMain, fontSize = 17.sp,
+                                        fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        textDecoration = if (isCompleting) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
+                                    )
+                                    val meta = listOfNotNull(
+                                        task.subjectId.takeIf { it.isNotBlank() },
+                                        task.dueDate?.format(DateTimeFormatter.ofPattern("EEE, d MMM")),
+                                        task.notes.takeIf { it.isNotBlank() }
+                                    ).joinToString(" · ")
+                                    if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
