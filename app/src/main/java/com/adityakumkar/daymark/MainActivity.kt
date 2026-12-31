@@ -726,7 +726,6 @@ private fun Timeline(
                     )
                 }
             }
-        }
         NextUpStrip(events, now, onClick = onNextUpClick)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxSize().graphicsLayer { translationX = dragOffset }
