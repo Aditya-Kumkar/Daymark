@@ -264,7 +264,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
             }
             Column(
                 Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
-                    .padding(end = 20.dp, bottom = if (showTasks) 20.dp else 82.dp),
+                    .padding(end = 20.dp, bottom = 20.dp),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
