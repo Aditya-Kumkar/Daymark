@@ -274,13 +274,18 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.72f), Ink)))
             )
             val dueCount = tasks.count { !it.isCompleted && it.dueDate == LocalDate.now() }
-            WorkspaceSwitcher(
-                isTasksMode, calendarView, taskFilter,
-                onCalendarSelect = { calendarView = it }, onTaskFilter = { taskFilter = it },
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(bottom = 18.dp)
-            )
-            val fabRotation by animateFloatAsState(
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                WorkspaceSwitcher(
+                    isTasksMode, calendarView, taskFilter,
+                    onCalendarSelect = { calendarView = it }, onTaskFilter = { taskFilter = it },
+                    modifier = Modifier.weight(1f).widthIn(max = 260.dp)
+                )
+                val fabRotation by animateFloatAsState(
                 targetValue = if (fabExpanded) 45f else 0f,
                 animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
                 label = "daymark-fab-rotation"
@@ -292,8 +297,6 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 )
             }
             Column(
-                Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = 18.dp),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -357,6 +360,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         }
                     }
                 }
+            }
             }
 
             if (showQuickAdd) QuickAddSheet(editingTask, events.map { it.displayTitle }.distinct().sorted(), anchor,
@@ -458,7 +462,7 @@ private fun WorkspaceSwitcher(
 ) {
     val haptics = LocalHapticFeedback.current
     Surface(
-        modifier = modifier.width(260.dp).height(52.dp),
+        modifier = modifier.widthIn(max = 260.dp).height(52.dp),
         color = Color(0xFF1E1814), shape = RoundedCornerShape(26.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF332922)),
         shadowElevation = 8.dp
@@ -1166,23 +1170,15 @@ private fun QuickAddSheet(
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             Text(if (initial == null) "New task" else "Edit task", color = TextMain,
-                fontFamily = FontFamily.Serif, fontSize = 25.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(Accent.copy(alpha = 0.18f))
-                        .border(1.dp, Accent.copy(alpha = 0.28f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("＋", color = Accent, fontSize = 20.sp, fontWeight = FontWeight.Medium)
-                }
-                OutlinedTextField(
-                    title, { title = it; error = "" }, modifier = Modifier.weight(1f),
-                    placeholder = { Text("Task title...", color = TextMuted) },
-                    singleLine = true, shape = RoundedCornerShape(15.dp), colors = fieldColors
-                )
-            }
+                fontFamily = FontFamily.Serif, fontSize = 28.sp)
+            OutlinedTextField(
+                title, { title = it; error = "" }, modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+                placeholder = { Text("Task title...", color = TextMuted, fontSize = 17.sp) },
+                textStyle = androidx.compose.ui.text.TextStyle(color = TextMain, fontSize = 17.sp),
+                singleLine = true, shape = RoundedCornerShape(15.dp), colors = fieldColors
+            )
             if (subjects.isNotEmpty()) {
-                Text("SUBJECT", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("Subject", color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (listOf("General") + subjects).forEach { item ->
@@ -1203,7 +1199,13 @@ private fun QuickAddSheet(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("DUE DATE", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Due date", color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.weight(1f))
+                    if (hasDueDate) TextButton(onClick = { hasDueDate = false }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                        Text("Remove", color = TextMuted.copy(alpha = 0.72f), fontSize = 12.sp)
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     val today = LocalDate.now()
                     listOf("Today" to today, "Tomorrow" to today.plusDays(1)).forEach { (label, date) ->
@@ -1234,11 +1236,6 @@ private fun QuickAddSheet(
                             color = if (picked) Accent else TextMuted, fontSize = 11.sp)
                     }
                 }
-                if (hasDueDate) {
-                    TextButton(onClick = { hasDueDate = false }, contentPadding = PaddingValues(0.dp)) {
-                        Text("Remove due date", color = TextMuted, fontSize = 10.sp)
-                    }
-                }
             }
             OutlinedTextField(
                 notes, { notes = it }, modifier = Modifier.fillMaxWidth(),
@@ -1246,25 +1243,27 @@ private fun QuickAddSheet(
                 minLines = 2, shape = RoundedCornerShape(15.dp), colors = fieldColors
             )
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("KIND", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("Kind", color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 val selectedIndex = if (type == "todo") 0 else 1
                 Surface(
                     color = Color(0xFF1E1814),
                     shape = RoundedCornerShape(24.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF332922))
                 ) {
-                    Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth().height(52.dp).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         listOf("To-do" to "todo", "Review topic" to "review_topic").forEach { (label, value) ->
                             val selected = type == value
                             Surface(
                                 onClick = { type = value },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                                 color = if (selected) Accent.copy(alpha = 0.19f) else Color.Transparent,
                                 shape = RoundedCornerShape(18.dp),
                                 border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.16f)) else null
                             ) {
-                                Text(label, Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
-                                    color = if (selected) NowColor else TextMuted, fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(label, color = if (selected) NowColor else TextMuted, fontSize = 14.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                }
                             }
                         }
                     }
@@ -1388,42 +1387,49 @@ private fun TaskListScreen(
                     val progress = remember(task.id) { Animatable(0f) }
                     val scope = rememberCoroutineScope()
                     val haptics = LocalHapticFeedback.current
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(13.dp))
-                            .background(Panel).pointerInput(task.id) {
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                            .clip(RoundedCornerShape(16.dp)).background(Panel)
+                            .pointerInput(task.id) {
                                 detectTapGestures(
-                                    onLongPress = {
-                                        holding = true
-                                        scope.launch {
-                                            progress.snapTo(0f)
-                                            progress.animateTo(1f, tween(650))
+                                    onPress = {
+                                        progress.snapTo(0f)
+                                        val fillJob = scope.launch { progress.animateTo(1f, tween(600)) }
+                                        val released = try { awaitRelease(); true } catch (_: CancellationException) { false }
+                                        if (released && progress.value >= 0.99f) {
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onToggle(task)
-                                            holding = false
-                                            progress.snapTo(0f)
+                                        } else {
+                                            fillJob.cancel()
+                                            progress.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 420f))
                                         }
                                     },
-                                    onPress = { try { awaitRelease() } finally { if (holding) { scope.launch { progress.animateTo(0f, tween(100)) }; holding = false } } },
                                     onTap = { onEdit(task) }
                                 )
-                            }.padding(horizontal = 13.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            }
                     ) {
-                        Box(Modifier.size(23.dp).clip(CircleShape).border(1.dp, Accent.copy(alpha = 0.8f), CircleShape), contentAlignment = Alignment.Center) {
-                            if (task.isCompleted) Icon(Icons.Default.Check, null, tint = Accent, modifier = Modifier.size(15.dp))
+                        Box(
+                            Modifier.fillMaxHeight().fillMaxWidth(progress.value)
+                                .align(Alignment.CenterStart).background(Accent.copy(alpha = 0.88f))
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(task.title, color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                val meta = listOfNotNull(task.subjectId.takeIf { it.isNotBlank() },
+                                    task.dueDate?.format(DateTimeFormatter.ofPattern("EEE, d MMM")),
+                                    task.notes.takeIf { it.isNotBlank() }).joinToString(" · ")
+                                if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 15.sp,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton(onClick = { onDelete(task) }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Default.DeleteOutline, "Delete task",
+                                    tint = TextMuted.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
+                            }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(task.title, color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val meta = listOfNotNull(task.subjectId.takeIf { it.isNotBlank() }, task.dueDate?.format(DateTimeFormatter.ofPattern("EEE, d MMM")), task.notes.takeIf { it.isNotBlank() }).joinToString(" · ")
-                            if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        IconButton(onClick = { onDelete(task) }, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.DeleteOutline, "Delete task", tint = TextMuted.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(Color(0xFF33261E))) {
-                        Box(Modifier.fillMaxWidth(progress.value).fillMaxHeight().background(Accent))
                     }
                 }
             }
