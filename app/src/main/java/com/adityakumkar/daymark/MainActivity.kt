@@ -42,6 +42,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -199,7 +203,8 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var now by remember { mutableStateOf(LocalTime.now()) }
     var events by remember { mutableStateOf(loadEvents(preferences)) }
     var tasks by remember { mutableStateOf(loadTasks(preferences)) }
-    var showTasks by remember { mutableStateOf(false) }
+    var isTasksMode by remember { mutableStateOf(false) }
+    var taskFilter by remember { mutableStateOf("Today") }
     var showQuickAdd by remember { mutableStateOf(false) }
     var fabExpanded by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
@@ -233,26 +238,71 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     )) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)) {
-                Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { showTasks = true })
-                if (showTasks) TaskListScreen(tasks, onToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) }, onEdit = { editingTask = it; showQuickAdd = true }, onDelete = { t -> tasks = tasks.filterNot { it.id == t.id }; saveTasks(preferences,tasks) })
-                else if (calendarView == CalendarView.MONTH) MonthGrid(anchor, events, tasks, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
-                else if (calendarView == CalendarView.WEEK) WeekOverview(anchor, events, tasks, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
-                else Timeline(dates, events, tasks, now, calendarView, nextJumpEventId, calendarDragOffset, onSwipe = { direction ->
-                    val step = when (calendarView) { CalendarView.DAY -> 1L; CalendarView.THREE_DAY -> 3L; CalendarView.WEEK -> 7L; CalendarView.MONTH -> 0L }
-                    anchor = if (calendarView == CalendarView.MONTH) anchor.plusMonths(direction.toLong()) else anchor.plusDays(direction * step)
-                }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true }, onTaskToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) })
+                Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { isTasksMode = true })
+                AnimatedContent(
+                    targetState = isTasksMode,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 14 }) togetherWith
+                            (fadeOut(tween(130)) + slideOutVertically(tween(180)) { -it / 18 })
+                    },
+                    label = "daymark-workspace",
+                    modifier = Modifier.weight(1f)
+                ) { tasksMode ->
+                    if (tasksMode) {
+                        TaskListScreen(
+                            tasks = tasks, filter = taskFilter,
+                            onToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) },
+                            onEdit = { editingTask = it; showQuickAdd = true },
+                            onDelete = { t -> tasks = tasks.filterNot { it.id == t.id }; saveTasks(preferences,tasks) }
+                        )
+                    } else if (calendarView == CalendarView.MONTH) {
+                        MonthGrid(anchor, events, tasks, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
+                    } else if (calendarView == CalendarView.WEEK) {
+                        WeekOverview(anchor, events, tasks, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
+                    } else {
+                        Timeline(dates, events, tasks, now, calendarView, nextJumpEventId, calendarDragOffset, onSwipe = { direction ->
+                            val step = if (calendarView == CalendarView.DAY) 1L else 3L
+                            anchor = anchor.plusDays(direction * step)
+                        }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true }, onTaskToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) })
+                    }
+                }
             }
             // A quiet bottom fade keeps timeline labels from visually running into the floating controls.
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(116.dp)
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(80.dp)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.72f), Ink)))
             )
-            if (!showTasks) ViewSwitcher(
-                selected = calendarView,
-                onSelect = { calendarView = it },
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(bottom = 26.dp)
-            )
+            val dueCount = tasks.count { !it.isCompleted && it.dueDate == LocalDate.now() }
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box {
+                    Surface(
+                        onClick = { isTasksMode = !isTasksMode },
+                        modifier = Modifier.size(56.dp),
+                        color = Color(0xFF211711), shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF4A3426)),
+                        shadowElevation = 8.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.CheckCircleOutline, "Tasks", tint = if (isTasksMode) Accent else TextMuted, modifier = Modifier.size(23.dp))
+                        }
+                    }
+                    if (dueCount > 0) {
+                        Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
+                            .size(19.dp).clip(CircleShape).background(Accent)
+                            .border(1.5.dp, Ink, CircleShape), contentAlignment = Alignment.Center) {
+                            Text(if (dueCount > 9) "9+" else dueCount.toString(), color = Ink, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                WorkspaceSwitcher(isTasksMode, calendarView, taskFilter,
+                    onCalendarSelect = { calendarView = it }, onTaskFilter = { taskFilter = it })
+                Spacer(Modifier.size(56.dp))
+            }
             val fabRotation by animateFloatAsState(
                 targetValue = if (fabExpanded) 45f else 0f,
                 animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
@@ -266,7 +316,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
             }
             Column(
                 Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
-                    .padding(end = 20.dp, bottom = 20.dp),
+                    .padding(end = 16.dp, bottom = 18.dp),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
