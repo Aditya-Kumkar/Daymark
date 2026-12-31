@@ -66,6 +66,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -1320,14 +1322,16 @@ private fun SpeedDialMenu(
     onNewEvent: () -> Unit,
     onNewTask: () -> Unit
 ) {
-    Box(Modifier.requiredSize(width = 180.dp, height = 150.dp)) {
-        AnimatedVisibility(
-            visible = expanded,
-            modifier = Modifier.align(Alignment.BottomEnd).offset(y = (-132).dp),
-            enter = fadeIn(tween(150)) + expandVertically(tween(210), expandFrom = Alignment.Bottom),
-            exit = fadeOut(tween(100)) + shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom)
+    if (expanded) {
+        Popup(
+            alignment = Alignment.BottomEnd,
+            offset = IntOffset(0, -with(LocalDensity.current) { 68.dp.roundToPx() }),
+            onDismissRequest = {}
         ) {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
                 SpeedDialAction(
                     icon = { Icon(Icons.Filled.Event, null, tint = Accent, modifier = Modifier.size(19.dp)) },
                     label = "New Event",
