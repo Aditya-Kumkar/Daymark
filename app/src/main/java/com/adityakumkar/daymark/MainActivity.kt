@@ -555,6 +555,28 @@ private fun Header(
                 }
             }
         }
+        Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
+            (0..6).forEach { offset ->
+                val date = weekStart.plusDays(offset.toLong())
+                val selected = date == anchor
+                val today = date == LocalDate.now()
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) Accent.copy(alpha = 0.17f) else Color.Transparent)
+                        .clickable { onDateJump(date) }.padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(date.dayOfWeek.name.take(1), color = if (selected || today) Accent else TextMuted,
+                        fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.size(28.dp).clip(CircleShape)
+                        .background(if (selected) Accent else Color.Transparent), contentAlignment = Alignment.Center) {
+                        Text(date.dayOfMonth.toString(), color = if (selected) Ink else TextMain,
+                            fontSize = 14.sp, fontWeight = if (selected || today) FontWeight.Bold else FontWeight.Medium)
+                    }
+                }
+            }
+        }
     }
     if (nameDialogOpen) {
         AlertDialog(onDismissRequest = { nameDialogOpen = false }, containerColor = Panel,
@@ -662,34 +684,7 @@ private fun Timeline(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
-            // Full-width header selector: do not inherit the timeline's hour-label gutter.
-            Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val stripDates = if (view == CalendarView.DAY) (-3L..3L).map { dates.first().plusDays(it) } else dates
-                stripDates.forEach { date ->
-                    val isToday = date == today
-                    val selected = view == CalendarView.DAY && date == dates.first()
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(7.dp))
-                            .background(if (isToday) Accent.copy(alpha = 0.20f) else if (selected) Accent.copy(alpha = 0.10f) else Color.Transparent)
-                            .clickable { onDateSelected(date) }.padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(if (view == CalendarView.THREE_DAY) date.dayOfWeek.name.take(3) else date.dayOfWeek.name.take(1),
-                            color = if (isToday || selected) Accent else TextMuted,
-                            fontSize = if (view == CalendarView.THREE_DAY) 10.sp else 11.sp, fontWeight = FontWeight.Bold)
-                        Box(
-                            Modifier.size(27.dp).clip(CircleShape)
-                                .background(if (isToday) Accent else Color.Transparent),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(date.dayOfMonth.toString(), color = if (isToday) Color.White else if (selected) Accent else TextMain,
-                                fontSize = 14.sp, fontWeight = if (isToday || selected) FontWeight.Bold else FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-            val schoolDay = events.filter {
+        val schoolDay = events.filter {
                 it.date == today || it.recurringDays.contains(today.dayOfWeek.value)
             }
             val firstClass = schoolDay.minOfOrNull { it.start }
@@ -1106,133 +1101,6 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
 }
 
 
-@Composable
-private fun DueTodayStrip(tasks: List<TaskItem>, onToggle: (TaskItem) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    var pullDistance by remember { mutableFloatStateOf(0f) }
-    val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val threshold = with(density) { 64.dp.toPx() }
-    val animatedPull by animateDpAsState(
-        targetValue = with(density) { pullDistance.coerceIn(0f, threshold).toDp() },
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-        label = "task-curtain-pull"
-    )
-    val corner by animateDpAsState(if (expanded) 7.dp else 15.dp, spring(dampingRatio = 0.78f), label = "task-curtain-corner")
-    Column(
-        Modifier.fillMaxWidth().padding(top = 7.dp).offset(y = animatedPull)
-            .shadow(if (expanded) 12.dp else 0.dp, RoundedCornerShape(15.dp))
-            .clip(RoundedCornerShape(topStart = 15.dp, topEnd = 15.dp, bottomStart = corner, bottomEnd = corner))
-            .background(Color(0xF21A1512))
-            .border(1.dp, Color(0x44C87955), RoundedCornerShape(15.dp))
-    ) {
-        Row(
-            Modifier.fillMaxWidth()
-                .pointerInput(expanded, tasks.size) {
-                    var drag = 0f
-                    detectVerticalDragGestures(
-                        onVerticalDrag = { change, amount ->
-                            change.consume()
-                            drag = (drag + amount).coerceAtLeast(0f)
-                            pullDistance = drag
-                        },
-                        onDragEnd = {
-                            if (drag > threshold) {
-                                if (!expanded) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                expanded = !expanded
-                            }
-                            pullDistance = 0f
-                        },
-                        onDragCancel = { pullDistance = 0f }
-                    )
-                }
-                .clickable {
-                    expanded = !expanded
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                .padding(horizontal = 13.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(Accent))
-            Spacer(Modifier.width(10.dp))
-            Text(tasks.size.toString() + " task" + (if (tasks.size == 1) "" else "s") + " due today",
-                color = TextMain, fontSize = 16.sp, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-            Text(if (expanded) "Hide" else "Pull down", color = TextMuted, fontSize = 12.sp)
-            Spacer(Modifier.width(5.dp))
-            Icon(Icons.Default.ExpandMore, null, tint = Accent,
-                modifier = Modifier.graphicsLayer { rotationZ = if (expanded) 180f else 0f })
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn(tween(150)) + expandVertically(spring(dampingRatio = 0.82f, stiffness = 360f)),
-            exit = fadeOut(tween(110)) + shrinkVertically(tween(170))
-        ) {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 330.dp)
-                    .background(Color(0xF21A1512))
-                    .padding(start = 13.dp, end = 13.dp, bottom = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                tasks.forEach { task ->
-                    var holding by remember(task.id) { mutableStateOf(false) }
-                    val progress = remember(task.id) { Animatable(0f) }
-                    val scope = rememberCoroutineScope()
-                    val holdHaptics = LocalHapticFeedback.current
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 66.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(Color(0xFF292019))
-                            .pointerInput(task.id) {
-                                detectTapGestures(
-                                    onLongPress = {
-                                        holding = true
-                                        scope.launch {
-                                            progress.snapTo(0f)
-                                            progress.animateTo(1f, tween(650))
-                                            holdHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onToggle(task)
-                                            holding = false
-                                            progress.snapTo(0f)
-                                        }
-                                    },
-                                    onPress = {
-                                        try { awaitRelease() } finally {
-                                            if (holding) {
-                                                scope.launch { progress.animateTo(0f, tween(100)) }
-                                                holding = false
-                                            }
-                                        }
-                                    },
-                                    onTap = { onToggle(task) }
-                                )
-                            }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(23.dp).clip(CircleShape)
-                            .border(1.dp, Accent.copy(alpha = 0.75f), CircleShape),
-                            contentAlignment = Alignment.Center) {
-                            if (progress.value >= 1f) Icon(Icons.Default.Check, null, tint = Accent, modifier = Modifier.size(15.dp))
-                        }
-                        Spacer(Modifier.width(11.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(task.title, color = TextMain, fontSize = 17.sp, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                            val subtitle = listOf(task.subjectId, task.notes).filter { it.isNotBlank() }.joinToString(" · ")
-                            if (subtitle.isNotBlank()) Text(subtitle, color = TextMuted, fontSize = 13.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(Color(0xFF33261E))) {
-                        Box(Modifier.fillMaxWidth(progress.value).fillMaxHeight().background(Accent))
-                    }
-                }
-                Text("Hold a task to complete", color = TextMuted.copy(alpha = 0.72f),
-                    fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
