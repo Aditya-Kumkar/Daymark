@@ -250,7 +250,8 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 ) { tasksMode ->
                     if (tasksMode) {
                         TaskListScreen(
-                            tasks = tasks, filter = taskFilter,
+                            tasks = tasks, filter = taskFilter, anchor = anchor,
+                            onSwipe = { direction -> anchor = anchor.plusDays(direction.toLong()) },
                             onToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) },
                             onEdit = { editingTask = it; showQuickAdd = true },
                             onDelete = { t -> tasks = tasks.filterNot { it.id == t.id }; saveTasks(preferences,tasks) }
@@ -436,6 +437,52 @@ private fun ViewSwitcher(selected: CalendarView, onSelect: (CalendarView) -> Uni
                     }, contentAlignment = Alignment.Center) {
                         Text(labels[index], color = if (active) Color(0xFFFFA064) else TextMuted, fontSize = 12.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, fontFamily = FontFamily.SansSerif)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceSwitcher(
+    isTasksMode: Boolean, calendarView: CalendarView, taskFilter: String,
+    onCalendarSelect: (CalendarView) -> Unit, onTaskFilter: (String) -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    Surface(color = Color(0xFF1E1814), shape = RoundedCornerShape(25.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF332922)), shadowElevation = 8.dp) {
+        AnimatedContent(
+            targetState = isTasksMode,
+            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+            label = "bottom-pill-mode"
+        ) { tasksMode ->
+            if (tasksMode) {
+                Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf("Today", "Upcoming", "Review").forEach { label ->
+                        val active = taskFilter == label
+                        Box(Modifier.clip(RoundedCornerShape(20.dp))
+                            .background(if (active) Accent.copy(alpha = 0.19f) else Color.Transparent)
+                            .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTaskFilter(label) }
+                            .padding(horizontal = 10.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                            Text(label, color = if (active) NowColor else TextMuted, fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
+            } else {
+                val labels = listOf("Day", "3D", "W", "M")
+                Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    CalendarView.values().forEachIndexed { index, view ->
+                        val active = calendarView == view
+                        Box(Modifier.width(listOf(42.dp, 34.dp, 28.dp, 28.dp)[index])
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (active) Accent.copy(alpha = 0.19f) else Color.Transparent)
+                            .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCalendarSelect(view) }
+                            .padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                            Text(labels[index], color = if (active) NowColor else TextMuted, fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        }
                     }
                 }
             }
@@ -1387,11 +1434,11 @@ private fun SpeedDialAction(icon: @Composable () -> Unit, label: String, onClick
 
 @Composable
 private fun TaskListScreen(
-    tasks: List<TaskItem>, filter: String,
+    tasks: List<TaskItem>, filter: String, anchor: LocalDate, onSwipe: (Int) -> Unit,
     onToggle: (TaskItem) -> Unit, onEdit: (TaskItem) -> Unit, onDelete: (TaskItem) -> Unit
 ) {
     var subjectFilter by remember { mutableStateOf("") }
-    val today = LocalDate.now()
+    val today = anchor
     val filtered = tasks.filter { subjectFilter.isBlank() || it.subjectId == subjectFilter }
     val visible = when (filter) {
         "Today" -> filtered.filter { !it.isCompleted && it.dueDate == today }
@@ -1402,7 +1449,27 @@ private fun TaskListScreen(
         "Overdue" to filtered.filter { !it.isCompleted && it.dueDate != null && it.dueDate < today }.sortedBy { it.dueDate },
         "Today" to visible
     ) else listOf(filter to visible)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .pointerInput(anchor) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var dx = 0f
+                var dy = 0f
+                var done = false
+                while (!done) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    dx = change.position.x - down.position.x
+                    dy = change.position.y - down.position.y
+                    if (!change.pressed) {
+                        if (kotlin.math.abs(dx) > size.width * 0.22f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
+                            onSwipe(if (dx < 0f) 1 else -1)
+                        }
+                        done = true
+                    }
+                }
+            }
+        }.padding(bottom = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
