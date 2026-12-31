@@ -1432,10 +1432,24 @@ private fun TaskListScreen(
                     Text(heading, color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     items.forEach { task ->
                         var isCompleting by remember(task.id) { mutableStateOf(false) }
-                        var holdTriggered by remember(task.id) { mutableStateOf(false) }
+                        var isHolding by remember(task.id) { mutableStateOf(false) }
                         val progress = remember(task.id) { Animatable(0f) }
-                        val scope = rememberCoroutineScope()
                         val haptics = LocalHapticFeedback.current
+                        LaunchedEffect(isHolding, isCompleting) {
+                            if (isHolding || isCompleting) {
+                                progress.animateTo(1f, tween(650))
+                            } else {
+                                progress.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 420f))
+                            }
+                        }
+                        LaunchedEffect(isCompleting) {
+                            if (isCompleting) {
+                                // Let the fill finish before the row exits.
+                                delay(160)
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onToggle(task)
+                            }
+                        }
                         AnimatedVisibility(
                             visible = !isCompleting,
                             exit = fadeOut(tween(140)) + shrinkVertically(tween(190))
@@ -1446,35 +1460,19 @@ private fun TaskListScreen(
                                     .pointerInput(task.id) {
                                         detectTapGestures(
                                             onPress = {
-                                                holdTriggered = false
-                                                progress.snapTo(0f)
-                                                val fillJob = scope.launch {
-                                                    progress.animateTo(1f, tween(650))
-                                                }
-                                                try {
-                                                    awaitRelease()
-                                                } finally {
-                                                    fillJob.cancelAndJoin()
-                                                    if (!holdTriggered) {
-                                                        progress.animateTo(
-                                                            0f,
-                                                            spring(dampingRatio = 0.62f, stiffness = 420f)
-                                                        )
+                                                if (!isCompleting) {
+                                                    isHolding = true
+                                                    try {
+                                                        awaitRelease()
+                                                    } finally {
+                                                        isHolding = false
                                                     }
                                                 }
                                             },
                                             onTap = { if (!isCompleting) onEdit(task) },
                                             onLongPress = {
-                                                if (!holdTriggered && !isCompleting) {
-                                                    holdTriggered = true
-                                                    scope.launch {
-                                                        // The press animation owns progress; do not start a second
-                                                        // Animatable animation from the long-press callback.
-                                                        isCompleting = true
-                                                        delay(140)
-                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        onToggle(task)
-                                                    }
+                                                if (!isCompleting) {
+                                                    isCompleting = true
                                                 }
                                             }
                                         )
