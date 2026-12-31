@@ -1486,7 +1486,7 @@ private fun TaskListScreen(
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
-                                    task.title, color = TextMain, fontSize = 17.sp,
+                                    task.title, fontSize = 17.sp,
                                     fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     textDecoration = if (isCompleting || task.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                                     color = if (task.isCompleted) TextMuted else TextMain
