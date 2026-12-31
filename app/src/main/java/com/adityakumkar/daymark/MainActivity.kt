@@ -746,7 +746,7 @@ private fun Timeline(
             }
         NextUpStrip(events, now, onClick = onNextUpClick)
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().height(totalHeight).verticalScroll(vertical)
+        Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(vertical)
             .graphicsLayer { translationX = dragOffset }
             .pointerInput(view, dates) {
                 var totalDrag = 0f
