@@ -275,10 +275,16 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.72f), Ink)))
             )
             val dueCount = tasks.count { !it.isCompleted && it.dueDate == LocalDate.now() }
+            if (fabExpanded && !showQuickAdd && !showEditor) {
+                Box(
+                    Modifier.fillMaxSize().background(Color(0xFF080604).copy(alpha = 0.48f))
+                        .clickable { fabExpanded = false }
+                )
+            }
             Row(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 WorkspaceSwitcher(
@@ -287,81 +293,75 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     modifier = Modifier.weight(1f).widthIn(max = 260.dp)
                 )
                 val fabRotation by animateFloatAsState(
-                targetValue = if (fabExpanded) 45f else 0f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-                label = "daymark-fab-rotation"
-            )
-            if (fabExpanded && !showQuickAdd && !showEditor) {
-                Box(
-                    Modifier.fillMaxSize().background(Color(0xFF080604).copy(alpha = 0.58f))
-                        .clickable { fabExpanded = false }
+                    targetValue = if (fabExpanded) 45f else 0f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                    label = "daymark-fab-rotation"
                 )
-            }
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                AnimatedVisibility(
-                    visible = fabExpanded,
-                    enter = fadeIn(tween(150)) + expandVertically(tween(210)),
-                    exit = fadeOut(tween(100)) + shrinkVertically(tween(160))
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        SpeedDialAction(
-                            icon = { Icon(Icons.Filled.Event, null, tint = Accent, modifier = Modifier.size(19.dp)) },
-                            label = "New Event",
-                            onClick = { fabExpanded = false; editing = null; showEditor = true }
-                        )
-                        SpeedDialAction(
-                            icon = { Icon(Icons.Rounded.CheckCircleOutline, null, tint = Accent, modifier = Modifier.size(19.dp)) },
-                            label = "New Task",
-                            onClick = { fabExpanded = false; editingTask = null; showQuickAdd = true }
-                        )
-                    }
-                }
-                FloatingActionButton(
-                    onClick = { fabExpanded = !fabExpanded },
-                    containerColor = Accent, contentColor = Ink,
-                    modifier = Modifier.size(56.dp),
-                    shape = CircleShape
-                ) {
-                    Icon(
-                        if (fabExpanded) Icons.Rounded.Close else Icons.Default.Add,
-                        contentDescription = if (fabExpanded) "Close quick actions" else "Quick actions",
-                        modifier = Modifier.graphicsLayer { rotationZ = fabRotation }
-                    )
-                }
-                Box {
-                    Surface(
-                        onClick = { isTasksMode = !isTasksMode },
-                        modifier = Modifier.size(56.dp),
-                        color = if (isTasksMode) Accent.copy(alpha = 0.20f) else Color(0xFF211711),
-                        shape = CircleShape,
-                        border = androidx.compose.foundation.BorderStroke(
-                            if (isTasksMode) 1.5.dp else 1.dp,
-                            if (isTasksMode) Accent.copy(alpha = 0.72f) else Color(0xFF4A3426)
-                        ),
-                        shadowElevation = if (isTasksMode) 11.dp else 8.dp
+                    AnimatedVisibility(
+                        visible = fabExpanded,
+                        enter = fadeIn(tween(150)) + expandVertically(tween(210)),
+                        exit = fadeOut(tween(100)) + shrinkVertically(tween(160))
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                if (isTasksMode) Icons.Filled.Today else Icons.Rounded.CheckCircleOutline,
-                                if (isTasksMode) "Return to calendar" else "Tasks",
-                                tint = if (isTasksMode) Accent else TextMuted,
-                                modifier = Modifier.size(23.dp)
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            SpeedDialAction(
+                                icon = { Icon(Icons.Filled.Event, null, tint = Accent, modifier = Modifier.size(19.dp)) },
+                                label = "New Event",
+                                onClick = { fabExpanded = false; editing = null; showEditor = true }
+                            )
+                            SpeedDialAction(
+                                icon = { Icon(Icons.Rounded.CheckCircleOutline, null, tint = Accent, modifier = Modifier.size(19.dp)) },
+                                label = "New Task",
+                                onClick = { fabExpanded = false; editingTask = null; showQuickAdd = true }
                             )
                         }
                     }
-                    if (dueCount > 0 && !isTasksMode) {
-                        Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
-                            .size(19.dp).clip(CircleShape).background(Accent)
-                            .border(1.5.dp, Ink, CircleShape), contentAlignment = Alignment.Center) {
-                            Text(if (dueCount > 9) "9+" else dueCount.toString(), color = Ink,
-                                fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    FloatingActionButton(
+                        onClick = { fabExpanded = !fabExpanded },
+                        containerColor = Accent, contentColor = Ink,
+                        modifier = Modifier.size(56.dp),
+                        shape = CircleShape
+                    ) {
+                        Icon(
+                            if (fabExpanded) Icons.Rounded.Close else Icons.Default.Add,
+                            contentDescription = if (fabExpanded) "Close quick actions" else "Quick actions",
+                            modifier = Modifier.graphicsLayer { rotationZ = fabRotation }
+                        )
+                    }
+                    Box {
+                        Surface(
+                            onClick = { isTasksMode = !isTasksMode },
+                            modifier = Modifier.size(56.dp),
+                            color = if (isTasksMode) Accent.copy(alpha = 0.20f) else Color(0xFF211711),
+                            shape = CircleShape,
+                            border = androidx.compose.foundation.BorderStroke(
+                                if (isTasksMode) 1.5.dp else 1.dp,
+                                if (isTasksMode) Accent.copy(alpha = 0.72f) else Color(0xFF4A3426)
+                            ),
+                            shadowElevation = if (isTasksMode) 11.dp else 8.dp
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    if (isTasksMode) Icons.Filled.Today else Icons.Rounded.CheckCircleOutline,
+                                    if (isTasksMode) "Return to calendar" else "Tasks",
+                                    tint = if (isTasksMode) Accent else TextMuted,
+                                    modifier = Modifier.size(23.dp)
+                                )
+                            }
+                        }
+                        if (dueCount > 0 && !isTasksMode) {
+                            Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
+                                .size(19.dp).clip(CircleShape).background(Accent)
+                                .border(1.5.dp, Ink, CircleShape), contentAlignment = Alignment.Center) {
+                                Text(if (dueCount > 9) "9+" else dueCount.toString(), color = Ink,
+                                    fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
-            }
             }
 
             if (showQuickAdd) QuickAddSheet(editingTask, events.map { it.displayTitle }.distinct().sorted(), anchor,
