@@ -1385,10 +1385,15 @@ private fun TaskListScreen(
         else -> filtered.filter { !it.isCompleted && it.type == "review_topic" }
     }
     val overdue = filtered.filter { !it.isCompleted && it.dueDate != null && it.dueDate < today }.sortedBy { it.dueDate }
+    val completed = filtered.filter { it.isCompleted }.sortedByDescending { it.dueDate }
     val groups = if (filter == "Today") buildList {
         if (overdue.isNotEmpty()) add("Overdue" to overdue)
-        add("Today" to visible)
-    } else listOf(filter to visible)
+        if (visible.isNotEmpty()) add("Today" to visible)
+        if (completed.isNotEmpty()) add("Completed" to completed)
+    } else buildList {
+        if (visible.isNotEmpty()) add(filter to visible)
+        if (completed.isNotEmpty()) add("Completed" to completed)
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .pointerInput(anchor) {
@@ -1449,6 +1454,11 @@ private fun TaskListScreen(
                                 }
                                 delay(160)
                                 onToggle(task)
+                                // The task moves into Completed; fade the orange fill back
+                                // to the normal card surface instead of leaving it orange.
+                                delay(80)
+                                isCompleting = false
+                                completionSent = false
                             }
                         }
                         Box(
@@ -1478,7 +1488,8 @@ private fun TaskListScreen(
                                 Text(
                                     task.title, color = TextMain, fontSize = 17.sp,
                                     fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    textDecoration = if (isCompleting) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
+                                    textDecoration = if (isCompleting || task.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                                    color = if (task.isCompleted) TextMuted else TextMain
                                 )
                                 val meta = listOfNotNull(
                                     task.subjectId.takeIf { it.isNotBlank() },
