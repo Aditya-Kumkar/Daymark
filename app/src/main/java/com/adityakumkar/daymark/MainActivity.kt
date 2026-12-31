@@ -103,6 +103,33 @@ data class CalendarEvent(
         }
 }
 
+
+private data class TaskItem(
+    val id: String, val title: String, val subjectId: String = "",
+    val dueDate: LocalDate? = null, val reminderTime: LocalTime? = null,
+    val isCompleted: Boolean = false, val notes: String = "", val type: String = "todo"
+)
+private fun loadTasks(p: SharedPreferences): List<TaskItem> {
+    val raw = p.getString("tasks", null) ?: return emptyList()
+    return runCatching { val a = JSONArray(raw); (0 until a.length()).map { i ->
+        val o = a.getJSONObject(i)
+        TaskItem(o.getString("id"), o.getString("title"), o.optString("subjectId", ""),
+            o.optString("dueDate", "").takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) },
+            o.optString("reminderTime", "").takeIf { it.isNotBlank() }?.let { LocalTime.parse(it) },
+            o.optBoolean("isCompleted", false), o.optString("notes", ""), o.optString("type", "todo"))
+    } }.getOrDefault(emptyList())
+}
+private fun saveTasks(p: SharedPreferences, tasks: List<TaskItem>) {
+    val a = JSONArray()
+    tasks.forEach { t -> a.put(JSONObject().apply {
+        put("id",t.id); put("title",t.title); put("subjectId",t.subjectId)
+        put("dueDate",t.dueDate?.toString() ?: JSONObject.NULL)
+        put("reminderTime",t.reminderTime?.format(timeFormat) ?: JSONObject.NULL)
+        put("isCompleted",t.isCompleted); put("notes",t.notes); put("type",t.type)
+    }) }
+    p.edit().putString("tasks",a.toString()).apply()
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -158,6 +185,10 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var anchor by remember { mutableStateOf(LocalDate.now()) }
     var now by remember { mutableStateOf(LocalTime.now()) }
     var events by remember { mutableStateOf(loadEvents(preferences)) }
+    var tasks by remember { mutableStateOf(loadTasks(preferences)) }
+    var showTasks by remember { mutableStateOf(false) }
+    var showQuickAdd by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<TaskItem?>(null) }
     var editing by remember { mutableStateOf<CalendarEvent?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var showImport by remember { mutableStateOf(false) }
@@ -188,13 +219,14 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     )) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)) {
-                Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true })
-                if (calendarView == CalendarView.MONTH) MonthGrid(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
-                else if (calendarView == CalendarView.WEEK) WeekOverview(anchor, events, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
-                else Timeline(dates, events, now, calendarView, nextJumpEventId, calendarDragOffset, onSwipe = { direction ->
+                Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { showTasks = true })
+                if (showTasks) TaskListScreen(tasks, onToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) }, onEdit = { editingTask = it; showQuickAdd = true }, onDelete = { t -> tasks = tasks.filterNot { it.id == t.id }; saveTasks(preferences,tasks) })
+                else if (calendarView == CalendarView.MONTH) MonthGrid(anchor, events, tasks, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
+                else if (calendarView == CalendarView.WEEK) WeekOverview(anchor, events, tasks, onDayClick = { anchor = it; calendarView = CalendarView.DAY }, onEventClick = { editing = it; showEditor = true })
+                else Timeline(dates, events, tasks, now, calendarView, nextJumpEventId, calendarDragOffset, onSwipe = { direction ->
                     val step = when (calendarView) { CalendarView.DAY -> 1L; CalendarView.THREE_DAY -> 3L; CalendarView.WEEK -> 7L; CalendarView.MONTH -> 0L }
                     anchor = if (calendarView == CalendarView.MONTH) anchor.plusMonths(direction.toLong()) else anchor.plusDays(direction * step)
-                }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true })
+                }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true }, onTaskToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) })
             }
             // A quiet bottom fade keeps timeline labels from visually running into the floating controls.
             Box(
@@ -208,12 +240,16 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     .padding(bottom = 26.dp)
             )
             FloatingActionButton(
-                onClick = { editing = null; showEditor = true },
+                onClick = { showQuickAdd = true },
                 containerColor = Accent, contentColor = Ink,
                 modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
                     .padding(end = 20.dp, bottom = 20.dp)
             ) { Icon(Icons.Default.Add, contentDescription = "Add event") }
 
+            if (showQuickAdd) QuickAddSheet(editingTask, events.map { it.displayTitle }.distinct().sorted(), anchor,
+                onDismiss = { showQuickAdd = false; editingTask = null },
+                onSave = { t -> tasks = if (tasks.any { it.id == t.id }) tasks.map { if (it.id == t.id) t else it } else tasks + t; saveTasks(preferences,tasks); showQuickAdd = false; editingTask = null },
+                onAddEvent = { showQuickAdd = false; editingTask = null; editing = null; showEditor = true })
             if (showEditor) {
                 EventEditor(
                     initial = editing,
@@ -312,7 +348,8 @@ private fun Header(
     onDateJump: (LocalDate) -> Unit,
     onToday: () -> Unit,
     onImport: () -> Unit,
-    onCopySaturday: () -> Unit
+    onCopySaturday: () -> Unit,
+    onTasks: () -> Unit
 ) {
     var settingsExpanded by remember { mutableStateOf(false) }
     var datePickerOpen by remember { mutableStateOf(false) }
@@ -344,6 +381,7 @@ private fun Header(
                         .background(Color(0xFF1E1814))
                         .border(1.dp, Color(0xFF332922), RoundedCornerShape(15.dp))
                 ) {
+                    DropdownMenuItem(text = { Text("Tasks & reminders", fontSize = 13.sp) }, onClick = { settingsExpanded = false; onTasks() }, leadingIcon = { Icon(Icons.Default.Check, null) })
                     DropdownMenuItem(
                         text = { Text("Import VTOP timetable", fontFamily = FontFamily.SansSerif, fontSize = 13.sp) },
                         contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp),
@@ -418,7 +456,7 @@ private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: (C
 
 @Composable
 private fun Timeline(
-    dates: List<LocalDate>, events: List<CalendarEvent>, now: LocalTime, view: CalendarView,
+    dates: List<LocalDate>, events: List<CalendarEvent>, tasks: List<TaskItem>, now: LocalTime, view: CalendarView,
     jumpEventId: Long?,
     dragOffset: Float,
     onSwipe: (Int) -> Unit,
@@ -427,7 +465,8 @@ private fun Timeline(
     onNextUpClick: (CalendarEvent?) -> Unit,
     onDateSelected: (LocalDate) -> Unit,
     onEmptySlotClick: (LocalDate, LocalTime) -> Unit,
-    onEventClick: (CalendarEvent) -> Unit
+    onEventClick: (CalendarEvent) -> Unit,
+    onTaskToggle: (TaskItem) -> Unit
 ) {
     val vertical = rememberScrollState()
     val horizontal = rememberScrollState()
@@ -521,6 +560,8 @@ private fun Timeline(
             }
         }
         NextUpStrip(events, now, onClick = onNextUpClick)
+        val dueToday = tasks.filter { it.dueDate == today && !it.isCompleted }
+        if (dueToday.isNotEmpty()) DueTodayStrip(dueToday, onTaskToggle)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxSize().graphicsLayer { translationX = dragOffset }
             .pointerInput(view, dates) {
@@ -636,6 +677,7 @@ private fun Timeline(
 private fun WeekOverview(
     anchor: LocalDate,
     events: List<CalendarEvent>,
+    tasks: List<TaskItem>,
     onDayClick: (LocalDate) -> Unit,
     onEventClick: (CalendarEvent) -> Unit
 ) {
@@ -650,6 +692,7 @@ private fun WeekOverview(
             val date = monday.plusDays(offset.toLong())
             val dayEvents = events.filter { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }.sortedBy { it.start }
             val expanded = date in expandedDays
+            val dueCount = tasks.count { it.dueDate == date && !it.isCompleted }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .background(if (date == today) Accent.copy(alpha = 0.10f) else Panel)
@@ -659,6 +702,7 @@ private fun WeekOverview(
                 Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(date.dayOfWeek.name.take(3), color = if (date == today) Accent else TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Text(date.dayOfMonth.toString(), color = if (date == today) Accent else TextMain, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    if (dueCount > 0) Text("$dueCount due", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.width(8.dp))
                 if (dayEvents.isEmpty()) {
@@ -715,6 +759,7 @@ private fun WeekOverview(
 private fun MonthGrid(
     anchor: LocalDate,
     events: List<CalendarEvent>,
+    tasks: List<TaskItem>,
     onDayClick: (LocalDate) -> Unit,
     onEventClick: (CalendarEvent) -> Unit
 ) {
@@ -747,9 +792,13 @@ private fun MonthGrid(
                                 if (todayCell) Accent.copy(alpha = 0.55f) else Color.Transparent, RoundedCornerShape(8.dp))
                             .clickable { selectedDate = date }.padding(4.dp)
                     ) {
+                        val dueCount = tasks.count { it.dueDate == date && !it.isCompleted }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(date.dayOfMonth.toString(),
                             color = if (!inMonth) TextMuted.copy(alpha = 0.35f) else if (todayCell) Accent else TextMain,
                             fontSize = 11.sp, fontWeight = if (todayCell) FontWeight.Bold else FontWeight.Medium)
+                        if (dueCount > 0) Text(if (dueCount > 9) "9+" else dueCount.toString(), color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
                         Spacer(Modifier.height(5.dp))
                         if (recurring.isNotEmpty()) {
                             Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -900,6 +949,119 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier, showT
                     Text("${event.start.format(timeFormat)} – ${event.end.format(timeFormat)}",
                         color = TextMain.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
                         maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun DueTodayStrip(tasks: List<TaskItem>, onToggle: (TaskItem) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 7.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1A1512))) {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(Accent)); Spacer(Modifier.width(8.dp))
+            Text("${tasks.size} task${if (tasks.size == 1) "" else "s"} due today", color = TextMain, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(if (expanded) "Hide" else "Tap to view", color = TextMuted, fontSize = 10.sp)
+        }
+        if (expanded) tasks.forEach { task ->
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(task.isCompleted, { onToggle(task) }, modifier = Modifier.size(28.dp))
+                Text(task.title, color = TextMain, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (task.subjectId.isNotBlank()) Text(task.subjectId, color = TextMuted, fontSize = 9.sp)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickAddSheet(initial: TaskItem?, subjects: List<String>, defaultDate: LocalDate, onDismiss: () -> Unit, onSave: (TaskItem) -> Unit, onAddEvent: () -> Unit) {
+    var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
+    var subject by remember(initial) { mutableStateOf(initial?.subjectId ?: "") }
+    var dueDate by remember(initial) { mutableStateOf(initial?.dueDate ?: defaultDate) }
+    var hasDueDate by remember(initial) { mutableStateOf(initial?.dueDate != null) }
+    var notes by remember(initial) { mutableStateOf(initial?.notes ?: "") }
+    var type by remember(initial) { mutableStateOf(initial?.type ?: "todo") }
+    var chooseDate by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val fieldColors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Accent, unfocusedBorderColor = Color.Transparent, focusedContainerColor = Ink, unfocusedContainerColor = Ink, focusedTextColor = TextMain, unfocusedTextColor = TextMain)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Panel, contentColor = TextMain) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Text(if (initial == null) "Quick add" else "Edit task", color = TextMain, fontFamily = FontFamily.Serif, fontSize = 24.sp)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(true, onClick = {}, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Task") }
+                SegmentedButton(false, onClick = onAddEvent, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Event") }
+            }
+            OutlinedTextField(title, { title = it; error = "" }, modifier = Modifier.fillMaxWidth(), label = { Text("What needs doing?") }, placeholder = { Text("Submit CFD assignment") }, singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors)
+            if (subjects.isNotEmpty()) {
+                Text("SUBJECT", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (listOf("General") + subjects).forEach { item ->
+                        val value = if (item == "General") "" else item
+                        FilterChip(subject == value, { subject = value }, label = { Text(item, fontSize = 10.sp) })
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(hasDueDate, { hasDueDate = it }); Text("Set a due date", color = TextMain, fontSize = 12.sp) }
+            if (hasDueDate) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(dueDate == LocalDate.now(), { dueDate = LocalDate.now() }, label = { Text("Today") })
+                FilterChip(dueDate == LocalDate.now().plusDays(1), { dueDate = LocalDate.now().plusDays(1) }, label = { Text("Tomorrow") })
+                FilterChip(false, { chooseDate = true }, label = { Text(dueDate.format(DateTimeFormatter.ofPattern("d MMM"))) })
+            }
+            OutlinedTextField(notes, { notes = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notes (optional)") }, minLines = 2, shape = RoundedCornerShape(12.dp), colors = fieldColors)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Kind", color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                FilterChip(type == "todo", { type = "todo" }, label = { Text("To-do") })
+                Spacer(Modifier.width(5.dp)); FilterChip(type == "review_topic", { type = "review_topic" }, label = { Text("Review topic") })
+            }
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) }
+                Button(onClick = { if (title.isBlank()) error = "Give this task a title." else onSave(TaskItem(initial?.id ?: System.currentTimeMillis().toString(), title.trim(), subject, if (hasDueDate) dueDate else null, initial?.reminderTime, initial?.isCompleted ?: false, notes.trim(), type)) }, shape = RoundedCornerShape(14.dp)) { Text("Save task") }
+            }
+        }
+    }
+    if (chooseDate) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = dueDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(onDismissRequest = { chooseDate = false }, confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let { dueDate = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate(); hasDueDate = true }; chooseDate = false }) { Text("Set date") } }, dismissButton = { TextButton(onClick = { chooseDate = false }) { Text("Cancel") } }) { DatePicker(state = state, showModeToggle = false) }
+    }
+}
+
+@Composable
+private fun TaskListScreen(tasks: List<TaskItem>, onToggle: (TaskItem) -> Unit, onEdit: (TaskItem) -> Unit, onDelete: (TaskItem) -> Unit) {
+    var subjectFilter by remember { mutableStateOf("") }
+    val today = LocalDate.now()
+    val filtered = tasks.filter { subjectFilter.isBlank() || it.subjectId == subjectFilter }
+    val groups = listOf(
+        "Today" to filtered.filter { !it.isCompleted && it.dueDate == today },
+        "Upcoming" to filtered.filter { !it.isCompleted && it.dueDate != null && it.dueDate > today }.sortedBy { it.dueDate },
+        "Anytime" to filtered.filter { !it.isCompleted && it.dueDate == null },
+        "Completed" to filtered.filter { it.isCompleted })
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("Tasks", color = TextMain, fontFamily = FontFamily.Serif, fontSize = 27.sp); Text("${filtered.count { !it.isCompleted }} still on your list", color = TextMuted, fontSize = 11.sp) }
+            Text("${tasks.count { !it.isCompleted }} open", color = Accent, fontSize = 11.sp)
+        }
+        if (tasks.any { it.subjectId.isNotBlank() }) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(subjectFilter.isBlank(), { subjectFilter = "" }, label = { Text("All") })
+            tasks.map { it.subjectId }.filter { it.isNotBlank() }.distinct().sorted().forEach { s -> FilterChip(subjectFilter == s, { subjectFilter = s }, label = { Text(s) }) }
+        }
+        groups.forEach { (heading, items) ->
+            if (items.isNotEmpty() || heading != "Completed") Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(heading.uppercase(Locale.ROOT), color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                if (items.isEmpty()) Text(if (heading == "Today") "Nothing due today." else "Nothing here yet.", color = TextMuted.copy(alpha = 0.65f), fontSize = 11.sp)
+                items.forEach { task ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel).clickable { onEdit(task) }.padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(task.isCompleted, { onToggle(task) })
+                        Column(Modifier.weight(1f).padding(start = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(task.title, color = if (task.isCompleted) TextMuted else TextMain, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, textDecoration = if (task.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                            val meta = listOfNotNull(task.subjectId.takeIf { it.isNotBlank() }, task.dueDate?.format(DateTimeFormatter.ofPattern("EEE, d MMM")), task.notes.takeIf { it.isNotBlank() }).joinToString(" · ")
+                            if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = { onDelete(task) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.DeleteOutline, "Delete task", tint = TextMuted, modifier = Modifier.size(17.dp)) }
+                    }
                 }
             }
         }
