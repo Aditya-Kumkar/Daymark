@@ -1433,85 +1433,58 @@ private fun TaskListScreen(
                     Text(heading, color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     items.forEach { task ->
                         var isCompleting by remember(task.id) { mutableStateOf(false) }
-                        var completionReady by remember(task.id) { mutableStateOf(false) }
-                        val progress = remember(task.id) { Animatable(0f) }
+                        var completionSent by remember(task.id) { mutableStateOf(false) }
+                        val progress by animateFloatAsState(
+                            targetValue = if (isCompleting) 1f else 0f,
+                            animationSpec = tween(durationMillis = 650),
+                            label = "task-completion-fill"
+                        )
                         val haptics = LocalHapticFeedback.current
-                        LaunchedEffect(isCompleting) {
-                            if (isCompleting) {
-                                progress.animateTo(1f, tween(650))
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                completionReady = true
-                                delay(210)
+                        LaunchedEffect(progress, isCompleting) {
+                            if (isCompleting && progress >= 0.999f && !completionSent) {
+                                completionSent = true
+                                runCatching {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                delay(160)
                                 onToggle(task)
                             }
                         }
-                        AnimatedVisibility(
-                            visible = !completionReady,
-                            exit = fadeOut(tween(140)) + shrinkVertically(tween(190))
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Panel)
+                                .drawBehind {
+                                    if (progress > 0f) {
+                                        drawRect(
+                                            color = Accent.copy(alpha = 0.78f),
+                                            size = androidx.compose.ui.geometry.Size(size.width * progress, size.height)
+                                        )
+                                    }
+                                }
+                                .pointerInput(task.id) {
+                                    detectTapGestures(
+                                        onTap = { if (!isCompleting) onEdit(task) },
+                                        onLongPress = { if (!isCompleting) isCompleting = true }
+                                    )
+                                }
                         ) {
-                            Box(
+                            Column(
                                 Modifier.fillMaxWidth().heightIn(min = 72.dp)
-                                    .clip(RoundedCornerShape(16.dp)).background(Panel)
-                                    .pointerInput(task.id) {
-                                        detectTapGestures(
-                                            onTap = { if (!isCompleting) onEdit(task) },
-                                            onLongPress = { if (!isCompleting) isCompleting = true }
-                                        )
-                                    }
+                                    .padding(horizontal = 15.dp, vertical = 13.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Box(
-                                    Modifier.fillMaxHeight().fillMaxWidth(progress.value)
-                                        .align(Alignment.CenterStart)
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(Accent.copy(alpha = 0.72f), Color(0xFFFFA04F), Accent)
-                                            )
-                                        )
+                                Text(
+                                    task.title, color = TextMain, fontSize = 17.sp,
+                                    fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    textDecoration = if (isCompleting) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
                                 )
-                                if (progress.value > 0.02f && progress.value < 1f) {
-                                    val sparkX = progress.value
-                                    Canvas(Modifier.fillMaxSize()) {
-                                        val edgeX = size.width * sparkX
-                                        val centerY = size.height / 2f
-                                        val spread = size.height * 0.34f
-                                        for (i in 0 until 14) {
-                                            val angle = (i * 2.39996f)
-                                            val radius = spread * (0.35f + (i % 4) * 0.19f)
-                                            val x = (edgeX + kotlin.math.cos(angle) * radius * 0.75f)
-                                                .coerceIn(2f, size.width - 2f)
-                                            val y = (centerY + kotlin.math.sin(angle) * radius)
-                                                .coerceIn(2f, size.height - 2f)
-                                            drawCircle(
-                                                color = if (i % 3 == 0) Color.White.copy(alpha = 0.78f) else NowColor.copy(alpha = 0.92f),
-                                                radius = if (i % 3 == 0) 2.2.dp.toPx() else 1.35.dp.toPx(),
-                                                center = androidx.compose.ui.geometry.Offset(x, y)
-                                            )
-                                        }
-                                    }
-                                    Box(
-                                        Modifier.align(Alignment.CenterStart)
-                                            .offset(x = (progress.value * 300).dp)
-                                            .width(3.dp).fillMaxHeight(0.72f)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFFFFD39A))
-                                    )
-                                }
-                                Column(
-                                    Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        task.title, color = TextMain, fontSize = 17.sp,
-                                        fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                        textDecoration = if (isCompleting) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
-                                    )
-                                    val meta = listOfNotNull(
-                                        task.subjectId.takeIf { it.isNotBlank() },
-                                        task.dueDate?.format(DateTimeFormatter.ofPattern("EEE, d MMM")),
-                                        task.notes.takeIf { it.isNotBlank() }
-                                    ).joinToString(" · ")
-                                    if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
+                                val meta = listOfNotNull(
+                                    task.subjectId.takeIf { it.isNotBlank() },
+                                    task.dueDate?.format(DateTimeFormatter.ofPattern("EEE, d MMM")),
+                                    task.notes.takeIf { it.isNotBlank() }
+                                ).joinToString(" · ")
+                                if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
