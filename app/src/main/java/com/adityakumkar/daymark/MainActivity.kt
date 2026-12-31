@@ -1436,21 +1436,23 @@ private fun TaskListScreen(
                 .filter { it.isNotBlank() }.distinct().sorted()
             Row(
                 Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(Panel)
-                    .border(1.dp, TextMuted.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+                    .border(1.dp, Color(0xFF3A2B21), RoundedCornerShape(20.dp))
                     .horizontalScroll(rememberScrollState())
                     .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 subjects.forEach { subject ->
                     val selected = if (subject == "All") subjectFilter.isBlank() else subjectFilter == subject
                     Box(
-                        Modifier.clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) Accent.copy(alpha = 0.19f) else Color.Transparent)
+                        Modifier
+                            .defaultMinSize(minWidth = 76.dp, minHeight = 44.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (selected) Color(0xFF4A2818) else Color.Transparent)
                             .clickable { subjectFilter = if (subject == "All") "" else subject }
-                            .padding(horizontal = 17.dp, vertical = 10.dp),
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -1458,6 +1460,7 @@ private fun TaskListScreen(
                             color = if (selected) NowColor else TextMuted,
                             fontSize = 14.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            letterSpacing = 0.2.sp,
                             maxLines = 1
                         )
                     }
