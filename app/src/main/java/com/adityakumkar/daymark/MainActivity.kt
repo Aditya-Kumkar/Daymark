@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -1326,7 +1327,7 @@ private fun SpeedDialMenu(
     if (expanded) {
         Popup(
             alignment = Alignment.BottomEnd,
-            offset = IntOffset(0, -with(LocalDensity.current) { 68.dp.roundToPx() }),
+            offset = IntOffset(0, -with(LocalDensity.current) { 148.dp.roundToPx() }),
             onDismissRequest = {}
         ) {
             Column(
@@ -1447,15 +1448,18 @@ private fun TaskListScreen(
                                             onPress = {
                                                 holdTriggered = false
                                                 progress.snapTo(0f)
-                                                val fillJob = scope.launch { progress.animateTo(1f, tween(600)) }
+                                                val fillJob = scope.launch {
+                                                    progress.animateTo(1f, tween(650))
+                                                }
                                                 try {
                                                     awaitRelease()
                                                 } finally {
-                                                    fillJob.cancel()
+                                                    fillJob.cancelAndJoin()
                                                     if (!holdTriggered) {
-                                                        scope.launch {
-                                                            progress.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 420f))
-                                                        }
+                                                        progress.animateTo(
+                                                            0f,
+                                                            spring(dampingRatio = 0.62f, stiffness = 420f)
+                                                        )
                                                     }
                                                 }
                                             },
@@ -1464,7 +1468,8 @@ private fun TaskListScreen(
                                                 if (!holdTriggered && !isCompleting) {
                                                     holdTriggered = true
                                                     scope.launch {
-                                                        progress.animateTo(1f, tween(90))
+                                                        // The press animation owns progress; do not start a second
+                                                        // Animatable animation from the long-press callback.
                                                         isCompleting = true
                                                         delay(140)
                                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
