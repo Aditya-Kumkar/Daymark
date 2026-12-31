@@ -688,7 +688,7 @@ private fun Timeline(
     val today = LocalDate.now()
     val nextClass = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
         .filter { it.end > now }.minByOrNull { it.start }
-    val labelWidth = 48.dp
+    val labelWidth = 60.dp
     // Extra scroll runway lets the final time slots clear the floating navigation controls.
     val totalHeight = HourHeight * (EndHour - StartHour) + 140.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -746,7 +746,8 @@ private fun Timeline(
             }
         NextUpStrip(events, now, onClick = onNextUpClick)
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxSize().graphicsLayer { translationX = dragOffset }
+        Row(Modifier.fillMaxWidth().height(totalHeight).verticalScroll(vertical)
+            .graphicsLayer { translationX = dragOffset }
             .pointerInput(view, dates) {
                 var totalDrag = 0f
                 awaitEachGesture {
@@ -783,7 +784,7 @@ private fun Timeline(
                     }
                 }
             }) {
-            Column(Modifier.width(labelWidth).height(totalHeight).verticalScroll(vertical)) {
+            Column(Modifier.width(labelWidth).height(totalHeight).padding(start = 5.dp)) {
                 repeat(EndHour - StartHour) { index ->
                     Box(Modifier.height(HourHeight), contentAlignment = Alignment.TopStart) {
                         Text(
@@ -796,7 +797,7 @@ private fun Timeline(
                     }
                 }
             }
-            Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(horizontal).verticalScroll(vertical)) {
+            Row(Modifier.weight(1f).height(totalHeight).horizontalScroll(horizontal)) {
                 dates.forEach { date ->
                     val isToday = date == today
                     Box(
