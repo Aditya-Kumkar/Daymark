@@ -341,7 +341,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                if (isTasksMode) Icons.Rounded.CalendarToday else Icons.Rounded.CheckCircleOutline,
+                                if (isTasksMode) Icons.Filled.Today else Icons.Rounded.CheckCircleOutline,
                                 if (isTasksMode) "Return to calendar" else "Tasks",
                                 tint = if (isTasksMode) Accent else TextMuted,
                                 modifier = Modifier.size(23.dp)
