@@ -238,7 +238,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     )) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)) {
-                Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { isTasksMode = true })
+                Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onSwipe = { direction -> anchor = anchor.plusDays(direction.toLong()) }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { isTasksMode = true })
                 AnimatedContent(
                     targetState = isTasksMode,
                     transitionSpec = {
@@ -342,7 +342,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 FloatingActionButton(
                     onClick = { fabExpanded = !fabExpanded },
                     containerColor = Accent, contentColor = Ink,
-                    modifier = Modifier.size(58.dp),
+                    modifier = Modifier.size(56.dp),
                     shape = CircleShape
                 ) {
                     Icon(
@@ -498,6 +498,7 @@ private fun Header(
     userName: String,
     onUserNameChange: (String) -> Unit,
     onDateJump: (LocalDate) -> Unit,
+    onSwipe: (Int) -> Unit,
     onToday: () -> Unit,
     onImport: () -> Unit,
     onCopySaturday: () -> Unit,
@@ -555,7 +556,27 @@ private fun Header(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 5.dp)
+            .pointerInput(anchor) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var dx = 0f
+                    var dy = 0f
+                    var finished = false
+                    while (!finished) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        dx = change.position.x - down.position.x
+                        dy = change.position.y - down.position.y
+                        if (!change.pressed) {
+                            if (kotlin.math.abs(dx) > size.width * 0.18f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
+                                onSwipe(if (dx < 0f) 1 else -1)
+                            }
+                            finished = true
+                        }
+                    }
+                }
+            }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
             (0..6).forEach { offset ->
                 val date = weekStart.plusDays(offset.toLong())
