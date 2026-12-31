@@ -277,8 +277,8 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
             WorkspaceSwitcher(
                 isTasksMode, calendarView, taskFilter,
                 onCalendarSelect = { calendarView = it }, onTaskFilter = { taskFilter = it },
-                modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding()
-                    .padding(start = 16.dp, bottom = 18.dp)
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    .padding(bottom = 18.dp)
             )
             val fabRotation by animateFloatAsState(
                 targetValue = if (fabExpanded) 45f else 0f,
@@ -327,22 +327,28 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         modifier = Modifier.graphicsLayer { rotationZ = fabRotation }
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                val dueCount = tasks.count { !it.isCompleted && it.dueDate == LocalDate.now() }
                 Box {
                     Surface(
                         onClick = { isTasksMode = !isTasksMode },
                         modifier = Modifier.size(56.dp),
-                        color = Color(0xFF211711), shape = CircleShape,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF4A3426)),
-                        shadowElevation = 8.dp
+                        color = if (isTasksMode) Accent.copy(alpha = 0.20f) else Color(0xFF211711),
+                        shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (isTasksMode) 1.5.dp else 1.dp,
+                            if (isTasksMode) Accent.copy(alpha = 0.72f) else Color(0xFF4A3426)
+                        ),
+                        shadowElevation = if (isTasksMode) 11.dp else 8.dp
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.CheckCircleOutline, "Tasks",
-                                tint = if (isTasksMode) Accent else TextMuted, modifier = Modifier.size(23.dp))
+                            Icon(
+                                if (isTasksMode) Icons.Rounded.CalendarToday else Icons.Rounded.CheckCircleOutline,
+                                if (isTasksMode) "Return to calendar" else "Tasks",
+                                tint = if (isTasksMode) Accent else TextMuted,
+                                modifier = Modifier.size(23.dp)
+                            )
                         }
                     }
-                    if (dueCount > 0) {
+                    if (dueCount > 0 && !isTasksMode) {
                         Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
                             .size(19.dp).clip(CircleShape).background(Accent)
                             .border(1.5.dp, Ink, CircleShape), contentAlignment = Alignment.Center) {
@@ -451,36 +457,37 @@ private fun WorkspaceSwitcher(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
-    Surface(modifier = modifier, color = Color(0xFF1E1814), shape = RoundedCornerShape(25.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF332922)), shadowElevation = 8.dp) {
+    Surface(
+        modifier = modifier.width(260.dp).height(52.dp),
+        color = Color(0xFF1E1814), shape = RoundedCornerShape(26.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF332922)),
+        shadowElevation = 8.dp
+    ) {
         AnimatedContent(
             targetState = isTasksMode,
             transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
             label = "bottom-pill-mode"
         ) { tasksMode ->
-            if (tasksMode) {
-                Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxSize().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (tasksMode) {
                     listOf("Today", "Upcoming", "Review").forEach { label ->
                         val active = taskFilter == label
-                        Box(Modifier.clip(RoundedCornerShape(20.dp))
+                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(22.dp))
                             .background(if (active) Accent.copy(alpha = 0.19f) else Color.Transparent)
-                            .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTaskFilter(label) }
-                            .padding(horizontal = 10.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                            .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTaskFilter(label) },
+                            contentAlignment = Alignment.Center) {
                             Text(label, color = if (active) NowColor else TextMuted, fontSize = 11.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                         }
                     }
-                }
-            } else {
-                val labels = listOf("Day", "3D", "W", "M")
-                Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                } else {
+                    val labels = listOf("Day", "3D", "W", "M")
                     CalendarView.values().forEachIndexed { index, view ->
                         val active = calendarView == view
-                        Box(Modifier.width(listOf(42.dp, 34.dp, 28.dp, 28.dp)[index])
-                            .clip(RoundedCornerShape(20.dp))
+                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(22.dp))
                             .background(if (active) Accent.copy(alpha = 0.19f) else Color.Transparent)
-                            .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCalendarSelect(view) }
-                            .padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                            .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCalendarSelect(view) },
+                            contentAlignment = Alignment.Center) {
                             Text(labels[index], color = if (active) NowColor else TextMuted, fontSize = 11.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                         }
@@ -1334,10 +1341,11 @@ private fun TaskListScreen(
         "Upcoming" -> filtered.filter { !it.isCompleted && (it.dueDate == null || it.dueDate > today) }
         else -> filtered.filter { !it.isCompleted && it.type == "review_topic" }
     }
-    val groups = if (filter == "Today") listOf(
-        "Overdue" to filtered.filter { !it.isCompleted && it.dueDate != null && it.dueDate < today }.sortedBy { it.dueDate },
-        "Today" to visible
-    ) else listOf(filter to visible)
+    val overdue = filtered.filter { !it.isCompleted && it.dueDate != null && it.dueDate < today }.sortedBy { it.dueDate }
+    val groups = if (filter == "Today") buildList {
+        if (overdue.isNotEmpty()) add("Overdue" to overdue)
+        add("Today" to visible)
+    } else listOf(filter to visible)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .pointerInput(anchor) {
             awaitEachGesture {
@@ -1362,10 +1370,9 @@ private fun TaskListScreen(
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Your tasks", color = TextMain, fontFamily = FontFamily.Serif, fontSize = 27.sp)
-                Text("${filtered.count { !it.isCompleted }} still on your list", color = TextMuted, fontSize = 12.sp)
+                Text("Your tasks", color = TextMain, fontFamily = FontFamily.Serif, fontSize = 21.sp)
+                Text("${visible.size} due ${if (filter == "Today") "today" else filter.lowercase(Locale.ROOT)} · ${filtered.count { !it.isCompleted }} total", color = TextMuted, fontSize = 12.sp)
             }
-            Text("${visible.size} shown", color = Accent, fontSize = 12.sp)
         }
         if (tasks.any { it.subjectId.isNotBlank() }) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(subjectFilter.isBlank(), { subjectFilter = "" }, label = { Text("All") })
@@ -1375,8 +1382,7 @@ private fun TaskListScreen(
         }
         groups.forEach { (heading, items) ->
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(heading.uppercase(Locale.ROOT), color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                if (items.isEmpty()) Text("Nothing here yet.", color = TextMuted.copy(alpha = 0.7f), fontSize = 13.sp)
+                Text(heading, color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 items.forEach { task ->
                     var holding by remember(task.id) { mutableStateOf(false) }
                     val progress = remember(task.id) { Animatable(0f) }
@@ -1413,7 +1419,7 @@ private fun TaskListScreen(
                             if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { onDelete(task) }, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.DeleteOutline, "Delete task", tint = TextMuted, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.DeleteOutline, "Delete task", tint = TextMuted.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(Color(0xFF33261E))) {
