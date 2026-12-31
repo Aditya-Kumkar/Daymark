@@ -275,7 +275,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 ) {
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         SpeedDialAction(
-                            icon = { Icon(Icons.Rounded.Event, null, tint = Accent, modifier = Modifier.size(19.dp)) },
+                            icon = { Icon(Icons.Filled.Event, null, tint = Accent, modifier = Modifier.size(19.dp)) },
                             label = "New Event",
                             onClick = { fabExpanded = false; editing = null; showEditor = true }
                         )
