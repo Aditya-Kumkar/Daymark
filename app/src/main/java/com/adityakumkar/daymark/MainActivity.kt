@@ -259,7 +259,13 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         TaskListScreen(
                             tasks = tasks, filter = taskFilter, anchor = anchor,
                             onSwipe = { direction -> anchor = anchor.plusDays(direction.toLong()) },
-                            onToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) },
+                            onToggle = { t ->
+                                // Completion is a one-way action from the hold gesture. Never toggle
+                                // here: a repeated gesture callback must not undo a completed task.
+                                val updated = tasks.map { if (it.id == t.id) it.copy(isCompleted = true) else it }
+                                tasks = updated
+                                saveTasks(preferences, updated)
+                            },
                             onEdit = { editingTask = it; showQuickAdd = true },
                             onDelete = { t -> tasks = tasks.filterNot { it.id == t.id }; saveTasks(preferences,tasks) }
                         )
@@ -1454,11 +1460,8 @@ private fun TaskListScreen(
                                 }
                                 delay(160)
                                 onToggle(task)
-                                // The task moves into Completed; fade the orange fill back
-                                // to the normal card surface instead of leaving it orange.
-                                delay(80)
+                                // Return the fill to the card's original surface after marking done.
                                 isCompleting = false
-                                completionSent = false
                             }
                         }
                         Box(
