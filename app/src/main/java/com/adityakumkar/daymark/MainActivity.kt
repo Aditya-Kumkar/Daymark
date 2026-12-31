@@ -292,19 +292,60 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     onCalendarSelect = { calendarView = it }, onTaskFilter = { taskFilter = it },
                     modifier = Modifier.weight(1f).widthIn(max = 260.dp)
                 )
-                val fabRotation by animateFloatAsState(
-                    targetValue = if (fabExpanded) 45f else 0f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-                    label = "daymark-fab-rotation"
-                )
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Box(Modifier.size(56.dp)) {
+                    Column(
+                        Modifier.align(Alignment.BottomEnd),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FloatingActionButton(
+                            onClick = { fabExpanded = !fabExpanded },
+                            containerColor = Accent, contentColor = Ink,
+                            modifier = Modifier.size(56.dp),
+                            shape = CircleShape
+                        ) {
+                            Icon(
+                                if (fabExpanded) Icons.Rounded.Close else Icons.Default.Add,
+                                contentDescription = if (fabExpanded) "Close quick actions" else "Quick actions",
+                                modifier = Modifier.graphicsLayer { rotationZ = fabRotation }
+                            )
+                        }
+                        Box {
+                            Surface(
+                                onClick = { isTasksMode = !isTasksMode },
+                                modifier = Modifier.size(56.dp),
+                                color = if (isTasksMode) Accent.copy(alpha = 0.20f) else Color(0xFF211711),
+                                shape = CircleShape,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (isTasksMode) 1.5.dp else 1.dp,
+                                    if (isTasksMode) Accent.copy(alpha = 0.72f) else Color(0xFF4A3426)
+                                ),
+                                shadowElevation = if (isTasksMode) 11.dp else 8.dp
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        if (isTasksMode) Icons.Filled.Today else Icons.Rounded.CheckCircleOutline,
+                                        if (isTasksMode) "Return to calendar" else "Tasks",
+                                        tint = if (isTasksMode) Accent else TextMuted,
+                                        modifier = Modifier.size(23.dp)
+                                    )
+                                }
+                            }
+                            if (dueCount > 0 && !isTasksMode) {
+                                Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
+                                    .size(19.dp).clip(CircleShape).background(Accent)
+                                    .border(1.5.dp, Ink, CircleShape), contentAlignment = Alignment.Center) {
+                                    Text(if (dueCount > 9) "9+" else dueCount.toString(), color = Ink,
+                                        fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
                     AnimatedVisibility(
                         visible = fabExpanded,
-                        enter = fadeIn(tween(150)) + expandVertically(tween(210)),
-                        exit = fadeOut(tween(100)) + shrinkVertically(tween(160))
+                        modifier = Modifier.align(Alignment.BottomEnd).offset(y = (-132).dp),
+                        enter = fadeIn(tween(150)) + expandVertically(tween(210), expandFrom = Alignment.Bottom),
+                        exit = fadeOut(tween(100)) + shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom)
                     ) {
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             SpeedDialAction(
@@ -317,48 +358,6 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                                 label = "New Task",
                                 onClick = { fabExpanded = false; editingTask = null; showQuickAdd = true }
                             )
-                        }
-                    }
-                    FloatingActionButton(
-                        onClick = { fabExpanded = !fabExpanded },
-                        containerColor = Accent, contentColor = Ink,
-                        modifier = Modifier.size(56.dp),
-                        shape = CircleShape
-                    ) {
-                        Icon(
-                            if (fabExpanded) Icons.Rounded.Close else Icons.Default.Add,
-                            contentDescription = if (fabExpanded) "Close quick actions" else "Quick actions",
-                            modifier = Modifier.graphicsLayer { rotationZ = fabRotation }
-                        )
-                    }
-                    Box {
-                        Surface(
-                            onClick = { isTasksMode = !isTasksMode },
-                            modifier = Modifier.size(56.dp),
-                            color = if (isTasksMode) Accent.copy(alpha = 0.20f) else Color(0xFF211711),
-                            shape = CircleShape,
-                            border = androidx.compose.foundation.BorderStroke(
-                                if (isTasksMode) 1.5.dp else 1.dp,
-                                if (isTasksMode) Accent.copy(alpha = 0.72f) else Color(0xFF4A3426)
-                            ),
-                            shadowElevation = if (isTasksMode) 11.dp else 8.dp
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    if (isTasksMode) Icons.Filled.Today else Icons.Rounded.CheckCircleOutline,
-                                    if (isTasksMode) "Return to calendar" else "Tasks",
-                                    tint = if (isTasksMode) Accent else TextMuted,
-                                    modifier = Modifier.size(23.dp)
-                                )
-                            }
-                        }
-                        if (dueCount > 0 && !isTasksMode) {
-                            Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
-                                .size(19.dp).clip(CircleShape).background(Accent)
-                                .border(1.5.dp, Ink, CircleShape), contentAlignment = Alignment.Center) {
-                                Text(if (dueCount > 9) "9+" else dueCount.toString(), color = Ink,
-                                    fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            }
                         }
                     }
                 }
@@ -746,7 +745,7 @@ private fun Timeline(
             }
         NextUpStrip(events, now, onClick = onNextUpClick)
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.weight(1f).fillMaxHeight()
+        Row(Modifier.weight(1f).fillMaxHeight().verticalScroll(vertical)
             .graphicsLayer { translationX = dragOffset }
             .pointerInput(view, dates) {
                 var totalDrag = 0f
@@ -784,7 +783,7 @@ private fun Timeline(
                     }
                 }
             }) {
-            Column(Modifier.width(labelWidth).height(totalHeight).padding(start = 8.dp).verticalScroll(vertical)) {
+            Column(Modifier.width(labelWidth).height(totalHeight).padding(start = 8.dp)) {
                 repeat(EndHour - StartHour) { index ->
                     Box(Modifier.height(HourHeight), contentAlignment = Alignment.TopStart) {
                         Text(
@@ -797,7 +796,7 @@ private fun Timeline(
                     }
                 }
             }
-            Row(Modifier.weight(1f).height(totalHeight).horizontalScroll(horizontal).verticalScroll(vertical)) {
+            Row(Modifier.weight(1f).height(totalHeight).horizontalScroll(horizontal)) {
                 dates.forEach { date ->
                     val isToday = date == today
                     Box(
