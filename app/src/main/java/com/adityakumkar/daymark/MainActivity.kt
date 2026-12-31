@@ -746,7 +746,7 @@ private fun Timeline(
             }
         NextUpStrip(events, now, onClick = onNextUpClick)
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(vertical)
+        Row(Modifier.weight(1f).fillMaxHeight()
             .graphicsLayer { translationX = dragOffset }
             .pointerInput(view, dates) {
                 var totalDrag = 0f
@@ -784,7 +784,7 @@ private fun Timeline(
                     }
                 }
             }) {
-            Column(Modifier.width(labelWidth).height(totalHeight).padding(start = 5.dp)) {
+            Column(Modifier.width(labelWidth).height(totalHeight).padding(start = 8.dp).verticalScroll(vertical)) {
                 repeat(EndHour - StartHour) { index ->
                     Box(Modifier.height(HourHeight), contentAlignment = Alignment.TopStart) {
                         Text(
@@ -797,7 +797,7 @@ private fun Timeline(
                     }
                 }
             }
-            Row(Modifier.weight(1f).height(totalHeight).horizontalScroll(horizontal)) {
+            Row(Modifier.weight(1f).height(totalHeight).horizontalScroll(horizontal).verticalScroll(vertical)) {
                 dates.forEach { date ->
                     val isToday = date == today
                     Box(
@@ -827,7 +827,8 @@ private fun Timeline(
                             if (startMinutes < (EndHour - StartHour) * 60 && startMinutes + duration > 0) {
                                 val clippedStart = startMinutes.coerceAtLeast(0)
                                 val clippedEnd = (startMinutes + duration).coerceAtMost((EndHour - StartHour) * 60)
-                                val top = HourHeight * (clippedStart / 60f)
+                                val eventStartMinutes = event.start.hour * 60 + event.start.minute
+                                val top = HourHeight * ((eventStartMinutes - StartHour * 60) / 60f)
                                 val height = (HourHeight * ((clippedEnd - clippedStart) / 60f)).minus(2.dp).coerceAtLeast(32.dp)
                                 EventCard(event, Modifier.offset(y = top).padding(
                                     start = if (view == CalendarView.THREE_DAY) 3.dp else 5.dp,
