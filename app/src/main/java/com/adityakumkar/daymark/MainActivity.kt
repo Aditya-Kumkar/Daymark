@@ -277,7 +277,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         Timeline(dates, events, tasks, now, calendarView, nextJumpEventId, calendarDragOffset, onSwipe = { direction ->
                             val step = if (calendarView == CalendarView.DAY) 1L else 3L
                             anchor = anchor.plusDays(direction * step)
-                        }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true }, onTaskToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) })
+                        }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true }, onTaskClick = { t -> editingTask = t; showQuickAdd = true }, onTaskToggle = { t -> val updated = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; tasks = updated; saveTasks(preferences, updated) })
                     }
                 }
             }
@@ -642,29 +642,110 @@ private fun Header(
 }
 
 @Composable
-private fun NextUpStrip(events: List<CalendarEvent>, now: LocalTime, onClick: (CalendarEvent?) -> Unit) {
-    val today = LocalDate.now()
-    val remaining = events.filter { (it.date == today || it.recurringDays.contains(today.dayOfWeek.value)) && it.end > now }.sortedBy { it.start }
-    val current = remaining.firstOrNull { it.start <= now && it.end > now }
-    val next = current ?: remaining.firstOrNull { it.start > now }
-    val tomorrow = events.filter { it.date == today.plusDays(1) || it.recurringDays.contains(today.plusDays(1).dayOfWeek.value) }.sortedBy { it.start }.firstOrNull()
+private fun NextUpStrip(date: LocalDate, events: List<CalendarEvent>, now: LocalTime, onClick: (CalendarEvent?) -> Unit) {
+    val isToday = date == LocalDate.now()
+    val dayEvents = events.filter { it.date == date || it.recurringDays.contains(date.dayOfWeek.value) }.sortedBy { it.start }
+    val remaining = if (isToday) dayEvents.filter { it.end > now } else dayEvents
+    val current = if (isToday) remaining.firstOrNull { it.start <= now && it.end > now } else null
+    val next = current ?: remaining.firstOrNull { !isToday || it.start > now }
     val label = when {
-        current != null -> "Now: " + current.displayTitle + (current.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · ends " + current.end.format(timeFormat)
+        current != null -> "Now: " + current.displayTitle +
+            (current.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") +
+            " · ends " + current.end.format(timeFormat)
         next != null -> {
-            val mins = java.time.Duration.between(now, next.start).toMinutes().coerceAtLeast(0)
-            val eta = if (mins >= 60) "${mins / 60}h" + if (mins % 60 > 0) " ${mins % 60}m" else "" else "${mins}m"
-            "Next: " + next.displayTitle + (next.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · in " + eta
+            val timing = if (isToday) {
+                val mins = java.time.Duration.between(now, next.start).toMinutes().coerceAtLeast(0)
+                val eta = if (mins >= 60) "${mins / 60}h" + if (mins % 60 > 0) " ${mins % 60}m" else "" else "${mins}m"
+                "in " + eta
+            } else next.start.format(timeFormat)
+            "Next: " + next.displayTitle +
+                (next.room.takeIf { it.isNotBlank() }?.let { " · " + it } ?: "") + " · " + timing
         }
-        tomorrow != null -> "Done for today · First class ${tomorrow.start.format(timeFormat)}"
-        else -> "No more classes today"
+        else -> if (isToday) "No more classes today" else "No classes scheduled"
     }
-    Surface(onClick = { onClick(current ?: next) }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 0.dp).height(36.dp),
+    Surface(onClick = { onClick(current ?: next) }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp).height(36.dp),
         shape = RoundedCornerShape(12.dp), color = Color(0xFF1A1512)) {
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).clip(CircleShape).background(if (next != null) Accent else TextMuted))
             Spacer(Modifier.width(9.dp))
             Text(label, color = if (next != null) TextMain.copy(alpha = 0.9f) else TextMuted, fontSize = 12.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun TodayTasksPreview(
+    tasks: List<TaskItem>,
+    date: LocalDate,
+    onTaskClick: (TaskItem) -> Unit,
+    onTaskToggle: (TaskItem) -> Unit,
+    onViewAll: () -> Unit
+) {
+    val pending = tasks.filter { !it.isCompleted && it.dueDate == date }
+        .sortedWith(compareBy<TaskItem> { it.reminderTime == null }.thenBy { it.reminderTime })
+    val title = if (date == LocalDate.now()) "Today's tasks" else "${date.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }} tasks"
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = TextMain, fontFamily = FontFamily.Serif, fontSize = 17.sp,
+                modifier = Modifier.weight(1f))
+            Text("${pending.size} pending", color = TextMuted, fontSize = 11.sp)
+        }
+        if (pending.isEmpty()) {
+            Text("Nothing due here", color = TextMuted, fontSize = 12.sp,
+                modifier = Modifier.padding(vertical = 5.dp))
+        } else {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                    .background(Panel)
+                    .border(1.dp, Color(0xFF35271F), RoundedCornerShape(15.dp))
+                    .padding(horizontal = 12.dp, vertical = 3.dp)
+            ) {
+                pending.take(3).forEachIndexed { index, task ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = { onTaskToggle(task) },
+                            modifier = Modifier.size(30.dp),
+                            shape = CircleShape,
+                            color = Color.Transparent
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(17.dp).clip(CircleShape)
+                                    .border(1.3.dp, TextMuted.copy(alpha = 0.8f), CircleShape))
+                            }
+                        }
+                        Column(
+                            Modifier.weight(1f).clickable { onTaskClick(task) }.padding(start = 7.dp, end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(task.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val meta = listOfNotNull(
+                                task.subjectId.takeIf { it.isNotBlank() },
+                                task.reminderTime?.format(timeFormat)
+                            ).joinToString(" · ")
+                            if (meta.isNotBlank()) Text(meta, color = TextMuted, fontSize = 11.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = { onTaskClick(task) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Edit task",
+                                tint = TextMuted.copy(alpha = 0.7f), modifier = Modifier.size(17.dp))
+                        }
+                    }
+                    if (index != pending.take(3).lastIndex) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF35271F)))
+                    }
+                }
+                if (pending.size > 3) {
+                    TextButton(onClick = onViewAll, modifier = Modifier.align(Alignment.End),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                        Text("+${pending.size - 3} more · View tasks", color = NowColor, fontSize = 11.sp)
+                    }
+                }
+            }
         }
     }
 }
@@ -681,6 +762,7 @@ private fun Timeline(
     onDateSelected: (LocalDate) -> Unit,
     onEmptySlotClick: (LocalDate, LocalTime) -> Unit,
     onEventClick: (CalendarEvent) -> Unit,
+    onTaskClick: (TaskItem) -> Unit,
     onTaskToggle: (TaskItem) -> Unit
 ) {
     val vertical = rememberScrollState()
@@ -746,8 +828,27 @@ private fun Timeline(
                     )
                 }
             }
-        NextUpStrip(events, now, onClick = onNextUpClick)
-        Spacer(Modifier.height(14.dp))
+        val overviewDate = dates.firstOrNull() ?: today
+        NextUpStrip(overviewDate, events, now, onClick = onNextUpClick)
+        TodayTasksPreview(
+            tasks = tasks,
+            date = overviewDate,
+            onTaskClick = onTaskClick,
+            onTaskToggle = onTaskToggle,
+            onViewAll = { onNextUpClick(null) }
+        )
+        val scheduledCount = events.count { event ->
+            dates.any { date -> event.date == date || event.recurringDays.contains(date.dayOfWeek.value) }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Schedule", color = TextMain, fontFamily = FontFamily.Serif, fontSize = 17.sp,
+                modifier = Modifier.weight(1f))
+            Text("$scheduledCount ${if (scheduledCount == 1) "class" else "classes"}",
+                color = TextMuted, fontSize = 11.sp)
+        }
         Row(Modifier.weight(1f).fillMaxHeight().verticalScroll(vertical)
             .graphicsLayer { translationX = dragOffset }
             .pointerInput(view, dates) {
