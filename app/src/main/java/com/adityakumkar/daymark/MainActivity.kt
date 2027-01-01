@@ -277,7 +277,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         Timeline(dates, events, tasks, now, calendarView, nextJumpEventId, calendarDragOffset, onSwipe = { direction ->
                             val step = if (calendarView == CalendarView.DAY) 1L else 3L
                             anchor = anchor.plusDays(direction * step)
-                        }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true }, onTaskClick = { t -> editingTask = t; showQuickAdd = true }, onTaskToggle = { t -> val updated = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; tasks = updated; saveTasks(preferences, updated) })
+                        }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true }, onTaskClick = { t -> editingTask = t; showQuickAdd = true }, onViewAllTasks = { isTasksMode = true }, onTaskToggle = { t -> val updated = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; tasks = updated; saveTasks(preferences, updated) })
                     }
                 }
             }
@@ -763,6 +763,7 @@ private fun Timeline(
     onEmptySlotClick: (LocalDate, LocalTime) -> Unit,
     onEventClick: (CalendarEvent) -> Unit,
     onTaskClick: (TaskItem) -> Unit,
+    onViewAllTasks: () -> Unit,
     onTaskToggle: (TaskItem) -> Unit
 ) {
     val vertical = rememberScrollState()
@@ -835,7 +836,7 @@ private fun Timeline(
             date = overviewDate,
             onTaskClick = onTaskClick,
             onTaskToggle = onTaskToggle,
-            onViewAll = { onNextUpClick(null) }
+            onViewAll = onViewAllTasks
         )
         val scheduledCount = events.count { event ->
             dates.any { date -> event.date == date || event.recurringDays.contains(date.dayOfWeek.value) }
