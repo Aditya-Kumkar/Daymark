@@ -895,6 +895,8 @@ private fun Timeline(
     val vertical = rememberScrollState()
     val horizontal = rememberScrollState()
     val gestureScope = rememberCoroutineScope()
+    val latestOnSwipe by rememberUpdatedState(onSwipe)
+    val latestOnDragOffset by rememberUpdatedState(onDragOffset)
     var pulseEventId by remember { mutableStateOf<Long?>(null) }
     val today = LocalDate.now()
     val nextClass = events.filter { it.date == today || it.recurringDays.contains(today.dayOfWeek.value) }
@@ -959,7 +961,7 @@ private fun Timeline(
         Spacer(Modifier.height(14.dp))
         Row(Modifier.weight(1f).fillMaxHeight().verticalScroll(vertical)
             .graphicsLayer { translationX = dragOffset }
-            .pointerInput(view, dates) {
+            .pointerInput(view) {
                 var totalDrag = 0f
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -975,7 +977,7 @@ private fun Timeline(
                         if (!horizontal && kotlin.math.abs(dx) > 12f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) horizontal = true
                         if (horizontal) {
                             change.consume()
-                            onDragOffset(dx * 0.92f)
+                            latestOnDragOffset(dx * 0.92f)
                         }
                         if (!change.pressed) {
                             finished = true
@@ -983,7 +985,7 @@ private fun Timeline(
                                 val direction = if (dx < 0f) 1 else -1
                                 val width = size.width.toFloat()
                                 val curve = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                                onSwipe(direction)
+                                latestOnSwipe(direction)
                                 onDragOffset(if (direction > 0) -width else width)
                                 gestureScope.launch {
                                     animate(initialValue = if (direction > 0) -width else width, targetValue = 0f, animationSpec = tween(240, easing = curve)) { value, _ -> onDragOffset(value) }
