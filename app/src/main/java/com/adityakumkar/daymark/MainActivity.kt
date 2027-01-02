@@ -772,9 +772,7 @@ private fun Header(
             AnimatedContent(
                 targetState = anchor,
                 transitionSpec = {
-                    val direction = if (targetState > initialState) 1 else -1
-                    (slideInHorizontally(tween(190)) { fullWidth -> direction * fullWidth / 3 } + fadeIn(tween(150))) togetherWith
-                        (slideOutHorizontally(tween(150)) { fullWidth -> -direction * fullWidth / 3 } + fadeOut(tween(100)))
+                    fadeIn(tween(150)) togetherWith fadeOut(tween(150))
                 },
                 label = "rolling-week-strip"
             ) { selectedDate ->
