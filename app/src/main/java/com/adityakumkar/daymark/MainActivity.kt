@@ -762,7 +762,7 @@ private fun Header(
                 Box(
                     Modifier.offset(x = (cellWidth + 4.dp) * 2)
                         .width(cellWidth * 3 + 8.dp)
-                        .fillMaxHeight()
+                        .height(56.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color(0xFF302018))
                 )
@@ -770,7 +770,7 @@ private fun Header(
             AnimatedContent(
                 targetState = anchor,
                 transitionSpec = {
-                    val direction = if (targetState > initialState) -1 else 1
+                    val direction = if (targetState > initialState) 1 else -1
                     (slideInHorizontally(tween(190)) { direction * it / 3 } + fadeIn(tween(150))) togetherWith
                         (slideOutHorizontally(tween(150)) { -direction * it / 3 } + fadeOut(tween(100)))
                 },
