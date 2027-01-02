@@ -126,6 +126,28 @@ data class CalendarEvent(
 }
 
 
+private data class ExamDate(val name: String, val date: LocalDate)
+
+private fun loadExamDates(p: SharedPreferences): List<ExamDate> {
+    val raw = p.getString("examDates", null) ?: return emptyList()
+    return runCatching {
+        val a = JSONArray(raw)
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.getJSONObject(i)
+            runCatching { ExamDate(o.getString("name"), LocalDate.parse(o.getString("date"))) }.getOrNull()
+        }
+    }.getOrDefault(emptyList())
+}
+
+private fun saveExamDates(p: SharedPreferences, exams: List<ExamDate>) {
+    val a = JSONArray()
+    exams.forEach { exam -> a.put(JSONObject().apply {
+        put("name", exam.name)
+        put("date", exam.date.toString())
+    }) }
+    p.edit().putString("examDates", a.toString()).apply()
+}
+
 private data class TaskItem(
     val id: String, val title: String, val subjectId: String = "",
     val dueDate: LocalDate? = null, val reminderTime: LocalTime? = null,
@@ -210,6 +232,8 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var now by remember { mutableStateOf(LocalTime.now()) }
     var events by remember { mutableStateOf(loadEvents(preferences)) }
     var tasks by remember { mutableStateOf(loadTasks(preferences)) }
+    var examDates by remember { mutableStateOf(loadExamDates(preferences)) }
+    var showExamDates by remember { mutableStateOf(false) }
     var isTasksMode by remember { mutableStateOf(false) }
     var taskFilter by remember { mutableStateOf("Today") }
     var showQuickAdd by remember { mutableStateOf(false) }
@@ -245,7 +269,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     )) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)) {
-                Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onSwipe = { direction -> anchor = anchor.plusDays(direction.toLong()) }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { isTasksMode = true })
+                Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onSwipe = { direction -> anchor = anchor.plusDays(direction.toLong()) }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { isTasksMode = true }, onExamDates = { showExamDates = true })
                 AnimatedContent(
                     targetState = isTasksMode,
                     transitionSpec = {
@@ -280,6 +304,9 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true }, onTaskToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) })
                     }
                 }
+            }
+            if (!isTasksMode && calendarView != CalendarView.MONTH) {
+                ExamCountdown(examDates, Modifier.align(Alignment.TopCenter).padding(top = 116.dp, start = 16.dp, end = 16.dp))
             }
             // A quiet bottom fade keeps timeline labels from visually running into the floating controls.
             Box(
@@ -366,6 +393,11 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                 }
             }
 
+            if (showExamDates) ExamDatesDialog(
+                initial = examDates,
+                onDismiss = { showExamDates = false },
+                onSave = { updated -> examDates = updated; saveExamDates(preferences, updated); showExamDates = false }
+            )
             if (showQuickAdd) QuickAddSheet(editingTask, events.map { it.displayTitle }.distinct().sorted(), anchor,
                 onDismiss = { showQuickAdd = false; editingTask = null },
                 onDelete = {
@@ -463,6 +495,103 @@ private fun ViewSwitcher(selected: CalendarView, onSelect: (CalendarView) -> Uni
 }
 
 @Composable
+private fun ExamCountdown(exams: List<ExamDate>, modifier: Modifier = Modifier) {
+    val next = exams.filter { !it.date.isBefore(LocalDate.now()) }.minByOrNull { it.date }
+    if (next == null) return
+    val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), next.date)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = Color(0xFF241912).copy(alpha = 0.96f),
+        shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF56301F))
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("NEXT EXAM", color = NowColor, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp)
+                Text(next.name, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(next.date.format(DateTimeFormatter.ofPattern("EEE, d MMM")),
+                    color = TextMuted, fontSize = 10.sp)
+            }
+            Text(
+                when (days) { 0L -> "TODAY"; 1L -> "1 DAY"; else -> "$days DAYS" },
+                color = Accent, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.SansSerif
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExamDatesDialog(initial: List<ExamDate>, onDismiss: () -> Unit, onSave: (List<ExamDate>) -> Unit) {
+    val names = listOf("CAT 1", "CAT 2", "FAT")
+    val today = LocalDate.now()
+    val dates = remember(initial) {
+        mutableStateMapOf<String, LocalDate?>().apply {
+            names.forEach { name -> put(name, initial.firstOrNull { it.name == name }?.date) }
+        }
+    }
+    var dateTarget by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text("Exam dates", color = TextMain, fontFamily = FontFamily.Serif) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("Set your CAT 1, CAT 2 and FAT dates. Daymark will keep the nearest upcoming exam visible on the calendar home screen.",
+                    color = TextMuted, fontSize = 12.sp)
+                names.forEach { name ->
+                    Surface(
+                        onClick = { dateTarget = name },
+                        color = Ink.copy(alpha = 0.8f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text(dates[name]?.format(DateTimeFormatter.ofPattern("d MMM yyyy")) ?: "Set date",
+                                color = if (dates[name] == null) Accent else NowColor, fontSize = 12.sp)
+                            if (dates[name] != null) {
+                                IconButton(onClick = { dates[name] = null }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear $name date",
+                                        tint = TextMuted, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(names.mapNotNull { name -> dates[name]?.let { ExamDate(name, it) } })
+            }) { Text("Save dates", color = Accent) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) } }
+    )
+    dateTarget?.let { name ->
+        val selected = dates[name] ?: today
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = selected.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { dateTarget = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { millis ->
+                        dates[name] = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                    }
+                    dateTarget = null
+                }) { Text("Set date") }
+            },
+            dismissButton = { TextButton(onClick = { dateTarget = null }) { Text("Cancel") } }
+        ) { DatePicker(state = state, showModeToggle = false) }
+    }
+}
+
+@Composable
 private fun WorkspaceSwitcher(
     isTasksMode: Boolean, calendarView: CalendarView, taskFilter: String,
     onCalendarSelect: (CalendarView) -> Unit, onTaskFilter: (String) -> Unit,
@@ -522,7 +651,8 @@ private fun Header(
     onToday: () -> Unit,
     onImport: () -> Unit,
     onCopySaturday: () -> Unit,
-    onTasks: () -> Unit
+    onTasks: () -> Unit,
+    onExamDates: () -> Unit
 ) {
     var settingsExpanded by remember { mutableStateOf(false) }
     var datePickerOpen by remember { mutableStateOf(false) }
@@ -555,6 +685,7 @@ private fun Header(
                         .border(1.dp, Color(0xFF332922), RoundedCornerShape(15.dp))
                 ) {
                     DropdownMenuItem(text = { Text("Tasks & reminders", fontSize = 13.sp) }, onClick = { settingsExpanded = false; onTasks() }, leadingIcon = { Icon(Icons.Default.Check, null) })
+                    DropdownMenuItem(text = { Text("Exam dates & countdown", fontSize = 13.sp) }, onClick = { settingsExpanded = false; onExamDates() }, leadingIcon = { Icon(Icons.Default.Event, null) })
                     DropdownMenuItem(
                         text = { Text("Import VTOP timetable", fontFamily = FontFamily.SansSerif, fontSize = 13.sp) },
                         contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp),
