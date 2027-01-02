@@ -555,7 +555,7 @@ private fun ExamDatesDialog(initial: List<ExamDate>, onDismiss: () -> Unit, onSa
                                 color = if (dates[name] == null) Accent else NowColor, fontSize = 12.sp)
                             if (dates[name] != null) {
                                 IconButton(onClick = { dates[name] = null }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear $name date",
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear $name date",
                                         tint = TextMuted, modifier = Modifier.size(15.dp))
                                 }
                             }
