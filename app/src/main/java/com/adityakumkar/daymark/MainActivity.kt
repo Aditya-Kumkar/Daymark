@@ -1,6 +1,10 @@
 package com.adityakumkar.daymark
 
 import android.content.Context
+import androidx.compose.ui.platform.LocalContext
+import android.provider.ContactsContract
+import android.net.Uri
+import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -100,6 +104,12 @@ private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 
 private enum class CalendarView(val label: String) { DAY("Day"), THREE_DAY("3 days"), WEEK("Week"), MONTH("Month") }
 
+enum class EventSource { MANUAL, VTOP_SUBJECT }
+
+data class Classmate(val id: String, val name: String, val phone: String, val note: String = "")
+
+private fun subjectKey(event: CalendarEvent): String = event.courseCode.trim().uppercase(Locale.ROOT).ifBlank { event.title.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ") }
+
 data class CalendarEvent(
     val id: Long,
     val title: String,
@@ -112,7 +122,7 @@ data class CalendarEvent(
     val serialNumber: String = "", val classGroup: String = "", val courseCode: String = "",
     val credits: String = "", val category: String = "", val courseOption: String = "",
     val classId: String = "", val faculty: String = "", val registeredAt: String = "",
-    val attendance: String = "", val statusRef: String = ""
+    val attendance: String = "", val statusRef: String = "", val source: EventSource = EventSource.MANUAL
 ) {
     val displayTitle: String
         get() = when (title.trim().lowercase(Locale.ROOT)) {
@@ -127,6 +137,29 @@ data class CalendarEvent(
 }
 
 
+private fun loadClassmates(p: SharedPreferences): Map<String, List<Classmate>> {
+    val raw = p.getString("subjectClassmates", null) ?: return emptyMap()
+    return runCatching {
+        val root = JSONObject(raw)
+        root.keys().asSequence().associateWith { key ->
+            val a = root.optJSONArray(key) ?: JSONArray()
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                Classmate(o.optString("id", "$key-$i"), o.optString("name"), o.optString("phone"), o.optString("note"))
+            }
+        }
+    }.getOrDefault(emptyMap())
+}
+
+private fun saveClassmates(p: SharedPreferences, all: Map<String, List<Classmate>>) {
+    val root = JSONObject()
+    all.forEach { (key, people) ->
+        root.put(key, JSONArray().apply { people.forEach { person ->
+            put(JSONObject().apply { put("id", person.id); put("name", person.name); put("phone", person.phone); put("note", person.note) })
+        } })
+    }
+    p.edit().putString("subjectClassmates", root.toString()).apply()
+}
 private data class ExamDate(val name: String, val date: LocalDate)
 
 private fun loadExamDates(p: SharedPreferences): List<ExamDate> {
@@ -202,7 +235,7 @@ private fun loadEvents(preferences: SharedPreferences): List<CalendarEvent> {
                 item.optString("classGroup", ""), item.optString("courseCode", ""), item.optString("credits", ""),
                 item.optString("category", ""), item.optString("courseOption", ""), item.optString("classId", ""),
                 item.optString("faculty", ""), item.optString("registeredAt", ""), item.optString("attendance", ""),
-                item.optString("statusRef", "")
+                item.optString("statusRef", ""), runCatching { EventSource.valueOf(item.optString("source", "MANUAL")) }.getOrDefault(EventSource.MANUAL)
             )
         }
     }.getOrDefault(emptyList())
@@ -222,6 +255,7 @@ private fun saveEvents(preferences: SharedPreferences, events: List<CalendarEven
             put("courseCode", event.courseCode); put("credits", event.credits); put("category", event.category)
             put("courseOption", event.courseOption); put("classId", event.classId); put("faculty", event.faculty)
             put("registeredAt", event.registeredAt); put("attendance", event.attendance); put("statusRef", event.statusRef)
+            put("source", event.source.name)
         })
     }
     preferences.edit().putString("events", array.toString()).apply()
@@ -234,6 +268,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     var events by remember { mutableStateOf(loadEvents(preferences)) }
     var tasks by remember { mutableStateOf(loadTasks(preferences)) }
     var examDates by remember { mutableStateOf(loadExamDates(preferences)) }
+    var classmates by remember { mutableStateOf(loadClassmates(preferences)) }
     var showExamDates by remember { mutableStateOf(false) }
     var isTasksMode by remember { mutableStateOf(false) }
     var taskFilter by remember { mutableStateOf("Today") }
@@ -410,6 +445,8 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                     defaultDate = anchor,
                     knownRooms = events.map { it.room }.filter { it.isNotBlank() }.distinct(),
                     knownColors = events.associate { it.title.lowercase() to it.color },
+                    classmates = editing?.let { classmates[subjectKey(it)] }.orEmpty(),
+                    onClassmatesChange = { people -> editing?.let { selected -> val updated = classmates + (subjectKey(selected) to people); classmates = updated; saveClassmates(preferences, updated) } },
                     onDismiss = { showEditor = false },
                     onSave = { event ->
                         val sameTitleColor = events.firstOrNull { it.title.equals(event.title, ignoreCase = true) }?.color
@@ -1667,6 +1704,8 @@ private fun EventEditor(
     defaultDate: LocalDate,
     knownRooms: List<String>,
     knownColors: Map<String, Color>,
+    classmates: List<Classmate>,
+    onClassmatesChange: (List<Classmate>) -> Unit,
     onDismiss: () -> Unit,
     onSave: (CalendarEvent) -> Unit,
     onDelete: () -> Unit
@@ -1773,6 +1812,7 @@ private fun EventEditor(
                     }
                 }
             }
+            if (initial?.source == EventSource.VTOP_SUBJECT) ClassmatesSection(classmates, onClassmatesChange)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
@@ -1791,7 +1831,7 @@ private fun EventEditor(
                             initial?.serialNumber ?: "", initial?.classGroup ?: "", initial?.courseCode ?: "",
                             initial?.credits ?: "", initial?.category ?: "", initial?.courseOption ?: "",
                             initial?.classId ?: "", initial?.faculty ?: "", initial?.registeredAt ?: "",
-                            initial?.attendance ?: "", initial?.statusRef ?: ""))
+                            initial?.attendance ?: "", initial?.statusRef ?: "", initial?.source ?: EventSource.MANUAL))
                     }, shape = RoundedCornerShape(16.dp)) { Text("Save class") }
                 }
             }
