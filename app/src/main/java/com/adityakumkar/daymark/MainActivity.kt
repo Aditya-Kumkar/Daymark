@@ -827,7 +827,6 @@ private fun Header(
             }
         }
         }
-    }
     if (nameDialogOpen) {
         AlertDialog(onDismissRequest = { nameDialogOpen = false }, containerColor = Panel,
             title = { Text("Greeting name", color = TextMain) },
