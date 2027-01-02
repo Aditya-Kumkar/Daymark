@@ -738,44 +738,45 @@ private fun Header(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 5.dp)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 5.dp)
             .pointerInput(anchor) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    var dx = 0f
-                    var dy = 0f
-                    var finished = false
+                    var dx = 0f; var dy = 0f; var finished = false
                     while (!finished) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        dx = change.position.x - down.position.x
-                        dy = change.position.y - down.position.y
+                        dx = change.position.x - down.position.x; dy = change.position.y - down.position.y
                         if (!change.pressed) {
-                            if (kotlin.math.abs(dx) > size.width * 0.18f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
-                                onSwipe(if (dx < 0f) 1 else -1)
-                            }
+                            if (kotlin.math.abs(dx) > size.width * 0.18f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) onSwipe(if (dx < 0f) 1 else -1)
                             finished = true
                         }
                     }
                 }
-            }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            }) {
             val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
-            (0..6).forEach { offset ->
-                val date = weekStart.plusDays(offset.toLong())
-                val selected = date == anchor
-                val today = date == LocalDate.now()
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
-                        .background(if (selected) Accent.copy(alpha = 0.17f) else Color.Transparent)
+            val firstVisible = anchor.dayOfWeek.value - 1
+            if (view == CalendarView.THREE_DAY) {
+                val columnWidth = (maxWidth - 24.dp) / 7
+                Box(Modifier.offset(x = (columnWidth + 4.dp) * firstVisible).width(columnWidth * 3 + 8.dp)
+                    .height(52.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF302018)))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (0..6).forEach { offset ->
+                    val date = weekStart.plusDays(offset.toLong())
+                    val selected = date == anchor
+                    val today = date == LocalDate.now()
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                        .background(if (view != CalendarView.THREE_DAY && selected) Accent.copy(alpha = 0.17f) else Color.Transparent)
                         .clickable { onDateJump(date) }.padding(vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(date.dayOfWeek.name.take(1), color = if (selected || today) Accent else TextMuted,
-                        fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Box(Modifier.size(28.dp).clip(CircleShape)
-                        .background(if (selected) Accent else Color.Transparent), contentAlignment = Alignment.Center) {
-                        Text(date.dayOfMonth.toString(), color = if (selected) Ink else TextMain,
-                            fontSize = 14.sp, fontWeight = if (selected || today) FontWeight.Bold else FontWeight.Medium)
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(date.dayOfWeek.name.take(1), color = if (selected || today) Accent else TextMuted,
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.size(28.dp).clip(CircleShape)
+                            .background(if (selected) Accent else Color.Transparent), contentAlignment = Alignment.Center) {
+                            Text(date.dayOfMonth.toString(), color = if (selected) Ink else TextMain,
+                                fontSize = 14.sp, fontWeight = if (selected || today) FontWeight.Bold else FontWeight.Medium)
+                        }
                     }
                 }
             }
@@ -1708,16 +1709,21 @@ private fun TaskListScreen(
 @Composable
 private fun ClassmatesSection(people: List<Classmate>, onChange: (List<Classmate>) -> Unit, editable: Boolean) {
     val context = LocalContext.current
+    var editingContact by remember { mutableStateOf<Classmate?>(null) }
     var showAdd by remember { mutableStateOf(false) }
-    var editingPerson by remember { mutableStateOf<Classmate?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Classmates", color = NowColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (editable) TextButton(onClick = { showAdd = true }) { Text("+ Add classmate", color = Accent, fontSize = 12.sp) }
+            if (editable) TextButton(onClick = { editingContact = null; showAdd = true }) {
+                Text("+ Add classmate", color = Accent, fontSize = 12.sp)
+            }
         }
         if (people.isEmpty()) Text("No classmates added yet", color = TextMuted, fontSize = 12.sp)
         people.forEach { person ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Ink.copy(alpha = 0.62f)).clickable(enabled = editable) { editingPerson = person }.padding(start = 12.dp, end = 5.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Ink.copy(alpha = 0.62f))
+                .clickable(enabled = editable) { editingContact = person; showAdd = true }
+                .padding(start = 12.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(person.name, color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (person.note.isNotBlank()) Text(person.note, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1734,20 +1740,31 @@ private fun ClassmatesSection(people: List<Classmate>, onChange: (List<Classmate
             }
         }
     }
-    if (showAdd) ClassmateDialog(onDismiss = { showAdd = false }, onSave = { onChange(people + it); showAdd = false })
-    editingPerson?.let { person ->
-        ClassmateEditDialog(person, onDismiss = { editingPerson = null }, onSave = { updated ->
-            onChange(people.map { if (it.id == person.id) updated else it }); editingPerson = null
-        }, onDelete = { onChange(people.filterNot { it.id == person.id }); editingPerson = null })
+    if (showAdd) {
+        ClassmateSheet(editingContact = editingContact, onDismiss = { showAdd = false; editingContact = null },
+            onSave = { saved ->
+                val current = editingContact
+                onChange(if (current == null) people + saved else people.map { if (it.id == current.id) saved else it })
+                showAdd = false; editingContact = null
+            },
+            onDelete = {
+                editingContact?.let { target -> onChange(people.filterNot { it.id == target.id }) }
+                showAdd = false; editingContact = null
+            })
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClassmateDialog(onDismiss: () -> Unit, onSave: (Classmate) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+private fun ClassmateSheet(
+    editingContact: Classmate?,
+    onDismiss: () -> Unit,
+    onSave: (Classmate) -> Unit,
+    onDelete: () -> Unit
+) {
+    var name by remember(editingContact?.id) { mutableStateOf(editingContact?.name.orEmpty()) }
+    var phone by remember(editingContact?.id) { mutableStateOf(editingContact?.phone.orEmpty()) }
+    var note by remember(editingContact?.id) { mutableStateOf(editingContact?.note.orEmpty()) }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
@@ -1767,8 +1784,7 @@ private fun ClassmateDialog(onDismiss: () -> Unit, onSave: (Classmate) -> Unit) 
         focusedBorderColor = Accent.copy(alpha = 0.8f), unfocusedBorderColor = Color.Transparent,
         focusedContainerColor = Ink.copy(alpha = 0.88f), unfocusedContainerColor = Ink.copy(alpha = 0.88f),
         focusedTextColor = TextMain, unfocusedTextColor = TextMain,
-        focusedLabelColor = Accent, unfocusedLabelColor = TextMuted,
-        cursorColor = Accent
+        focusedLabelColor = Accent, unfocusedLabelColor = TextMuted, cursorColor = Accent
     )
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Panel, contentColor = TextMain,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), dragHandle = {
@@ -1776,14 +1792,20 @@ private fun ClassmateDialog(onDismiss: () -> Unit, onSave: (Classmate) -> Unit) 
         }) {
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp)) {
-            Text("Add classmate", color = TextMain, fontFamily = FontFamily.Serif, fontSize = 26.sp)
-            Surface(onClick = { picker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)) },
-                color = Color(0xFF302219), shape = RoundedCornerShape(50),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF594333))) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    Icon(Icons.Default.PersonSearch, null, tint = NowColor, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(9.dp))
-                    Text("Import from contacts", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(if (editingContact == null) "Add classmate" else "Edit classmate",
+                color = TextMain, fontFamily = FontFamily.Serif, fontSize = 26.sp)
+            if (editingContact == null) {
+                Surface(onClick = {
+                    picker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+                        .setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE))
+                }, color = Color(0xFF302219), shape = RoundedCornerShape(50),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF594333))) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Icon(Icons.Default.PersonSearch, null, tint = NowColor, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Text("Import from contacts", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
             OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") },
@@ -1796,32 +1818,26 @@ private fun ClassmateDialog(onDismiss: () -> Unit, onSave: (Classmate) -> Unit) 
             OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Note (optional)") },
                 singleLine = true, shape = RoundedCornerShape(16.dp), colors = fieldColors,
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) }
-                Button(onClick = { onSave(Classmate(java.util.UUID.randomUUID().toString(), name.trim(), phone.trim(), note.trim())) },
-                    enabled = name.isNotBlank() && phone.any { it.isDigit() },
-                    shape = RoundedCornerShape(50.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink, disabledContainerColor = Accent.copy(alpha = 0.25f))) {
-                    Text("Add", fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                if (editingContact != null) {
+                    TextButton(onClick = onDelete) { Text("Delete", color = Color(0xFFC47A68), fontSize = 13.sp) }
+                } else {
+                    TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted, fontSize = 13.sp) }
+                }
+                Button(onClick = {
+                    val saved = editingContact?.copy(name = name.trim(), phone = phone.trim(), note = note.trim())
+                        ?: Classmate(java.util.UUID.randomUUID().toString(), name.trim(), phone.trim(), note.trim())
+                    onSave(saved)
+                }, enabled = name.isNotBlank() && phone.any { it.isDigit() },
+                    shape = RoundedCornerShape(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink,
+                        disabledContainerColor = Accent.copy(alpha = 0.25f))) {
+                    Text(if (editingContact == null) "Add" else "Save", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
     }
-}
-
-@Composable
-private fun ClassmateEditDialog(person: Classmate, onDismiss: () -> Unit, onSave: (Classmate) -> Unit, onDelete: () -> Unit) {
-    var name by remember(person.id) { mutableStateOf(person.name) }
-    var phone by remember(person.id) { mutableStateOf(person.phone) }
-    var note by remember(person.id) { mutableStateOf(person.note) }
-    AlertDialog(onDismissRequest = onDismiss, containerColor = Panel,
-        title = { Text("Edit contact", color = TextMain, fontFamily = FontFamily.Serif) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-            OutlinedTextField(phone, { phone = it }, label = { Text("Phone number") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-            OutlinedTextField(note, { note = it }, label = { Text("Note") }, singleLine = true)
-        } },
-        confirmButton = { TextButton(onClick = { if (name.isNotBlank() && phone.any { it.isDigit() }) onSave(person.copy(name = name.trim(), phone = phone.trim(), note = note.trim())) }) { Text("Save", color = Accent) } },
-        dismissButton = { Row { TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }; TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) } } })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
