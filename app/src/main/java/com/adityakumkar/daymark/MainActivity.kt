@@ -986,12 +986,12 @@ private fun Timeline(
                                 val width = size.width.toFloat()
                                 val curve = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                                 latestOnSwipe(direction)
-                                onDragOffset(if (direction > 0) -width else width)
+                                latestOnDragOffset(if (direction > 0) -width else width)
                                 gestureScope.launch {
-                                    animate(initialValue = if (direction > 0) -width else width, targetValue = 0f, animationSpec = tween(240, easing = curve)) { value, _ -> onDragOffset(value) }
+                                    animate(initialValue = if (direction > 0) -width else width, targetValue = 0f, animationSpec = tween(240, easing = curve)) { value, _ -> latestOnDragOffset(value) }
                                 }
                             } else if (horizontal) {
-                                gestureScope.launch { animate(initialValue = dx * 0.92f, targetValue = 0f, animationSpec = tween(180, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { value, _ -> onDragOffset(value) } }
+                                gestureScope.launch { animate(initialValue = dx * 0.92f, targetValue = 0f, animationSpec = tween(180, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { value, _ -> latestOnDragOffset(value) } }
                             }
                         }
                     }
