@@ -765,64 +765,68 @@ private fun Header(
             val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
             val selectedIndex = anchor.dayOfWeek.value - 1
             val span = minOf(3, 7 - selectedIndex)
-            val cellWidth = (maxWidth - 24.dp) / 7
-            if (view == CalendarView.THREE_DAY) {
-                Box(
-                    Modifier.offset(x = (cellWidth + 4.dp) * selectedIndex)
-                        .width(cellWidth * span + 4.dp * (span - 1))
-                        .height(64.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF302018))
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                (0..6).forEach { index ->
-                    val date = weekStart.plusDays(index.toLong())
-                    val selected = date == anchor
-                    val today = date == LocalDate.now()
-                    Column(
-                        Modifier.weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(
-                                if (view != CalendarView.THREE_DAY && selected)
-                                    Accent.copy(alpha = 0.17f)
-                                else Color.Transparent
-                            )
-                            .clickable { onDateJump(date) }
-                            .padding(vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            date.dayOfWeek.name.take(1),
-                            color = if (selected || today) Accent else TextMuted,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Box(
-                            Modifier.size(28.dp).clip(CircleShape)
-                                .background(if (selected) Accent else Color.Transparent),
-                            contentAlignment = Alignment.Center
+            val spacing = 4.dp
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                val cellWidth = (maxWidth - spacing * 6) / 7
+                if (view == CalendarView.THREE_DAY) {
+                    val startInset = cellWidth * selectedIndex + spacing * selectedIndex
+                    val spanWidth = cellWidth * span + spacing * (span - 1)
+                    Box(
+                        Modifier.matchParentSize()
+                            .padding(start = startInset, end = maxWidth - startInset - spanWidth)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF302018))
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing)
+                ) {
+                    (0..6).forEach { index ->
+                        val date = weekStart.plusDays(index.toLong())
+                        val selected = date == anchor
+                        val today = date == LocalDate.now()
+                        Column(
+                            Modifier.weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(
+                                    if (view != CalendarView.THREE_DAY && selected)
+                                        Accent.copy(alpha = 0.17f)
+                                    else Color.Transparent
+                                )
+                                .clickable { onDateJump(date) }
+                                .padding(vertical = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                date.dayOfMonth.toString(),
-                                color = if (selected) Ink else TextMain,
-                                fontSize = 14.sp,
-                                fontWeight = if (selected || today) FontWeight.Bold else FontWeight.Medium
+                                date.dayOfWeek.name.take(1),
+                                color = if (selected || today) Accent else TextMuted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
+                            Box(
+                                Modifier.size(35.dp).clip(CircleShape)
+                                    .background(if (selected) Accent else Color.Transparent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    date.dayOfMonth.toString(),
+                                    color = if (selected) Ink else TextMain,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
-            }
-            if (view == CalendarView.THREE_DAY && selectedIndex == 6) {
-                Text(
-                    "→",
-                    color = TextMuted.copy(alpha = 0.65f),
-                    fontSize = 11.sp,
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)
-                )
+                if (view == CalendarView.THREE_DAY && selectedIndex == 6) {
+                    Text(
+                        "→",
+                        color = TextMuted.copy(alpha = 0.65f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)
+                    )
+                }
             }
         }
     }
