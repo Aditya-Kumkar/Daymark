@@ -270,6 +270,9 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)) {
                 Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onSwipe = { direction -> anchor = anchor.plusDays(direction.toLong()) }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { isTasksMode = true }, onExamDates = { showExamDates = true })
+                if (!isTasksMode && calendarView != CalendarView.MONTH) {
+                    ExamCountdown(examDates, Modifier.padding(bottom = 8.dp))
+                }
                 AnimatedContent(
                     targetState = isTasksMode,
                     transitionSpec = {
@@ -304,9 +307,6 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                         }, onDragOffset = { calendarDragOffset = it }, onJumpHandled = { nextJumpEventId = null }, onNextUpClick = { event -> anchor = LocalDate.now(); calendarView = CalendarView.DAY; nextJumpEventId = event?.id }, onDateSelected = { anchor = it }, onEmptySlotClick = { date, time -> editing = CalendarEvent(System.currentTimeMillis(), "", date, time, time.plusHours(1), Color(0xFF8A795D)); showEditor = true }, onEventClick = { editing = it; showEditor = true }, onTaskToggle = { t -> tasks = tasks.map { if (it.id == t.id) it.copy(isCompleted = !it.isCompleted) else it }; saveTasks(preferences,tasks) })
                     }
                 }
-            }
-            if (!isTasksMode && calendarView != CalendarView.MONTH) {
-                ExamCountdown(examDates, Modifier.align(Alignment.TopCenter).padding(top = 116.dp, start = 16.dp, end = 16.dp))
             }
             // A quiet bottom fade keeps timeline labels from visually running into the floating controls.
             Box(
