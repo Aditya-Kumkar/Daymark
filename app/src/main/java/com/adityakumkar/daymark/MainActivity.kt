@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
@@ -349,7 +349,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
                             shape = CircleShape
                         ) {
                             Icon(
-                                if (fabExpanded) Icons.Rounded.Close else Icons.Default.Add,
+                                if (fabExpanded) Icons.Filled.Close else Icons.Default.Add,
                                 contentDescription = if (fabExpanded) "Close quick actions" else "Quick actions",
                                 modifier = Modifier.graphicsLayer { rotationZ = fabRotation }
                             )
