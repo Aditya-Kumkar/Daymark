@@ -316,6 +316,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)) {
                 Header(anchor, calendarView, userName, examDates, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onSwipe = { direction -> anchor = anchor.plusDays(direction.toLong()) }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { isTasksMode = true }, onExamDates = { showExamDates = true })
+                if (!isTasksMode) Spacer(Modifier.height(12.dp))
                 AnimatedContent(
                     targetState = isTasksMode,
                     transitionSpec = {
@@ -740,37 +741,40 @@ private fun Header(
                 }
             }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 5.dp)
-            .pointerInput(anchor) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var dx = 0f
-                    var dy = 0f
-                    var finished = false
-                    while (!finished) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        dx = change.position.x - down.position.x
-                        dy = change.position.y - down.position.y
-                        if (!change.pressed) {
-                            if (kotlin.math.abs(dx) > size.width * 0.18f &&
-                                kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
-                                onSwipe(if (dx < 0f) 1 else -1)
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(72.dp)
+                .pointerInput(anchor) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var dx = 0f
+                        var dy = 0f
+                        var finished = false
+                        while (!finished) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            dx = change.position.x - down.position.x
+                            dy = change.position.y - down.position.y
+                            if (!change.pressed) {
+                                if (kotlin.math.abs(dx) > size.width * 0.18f &&
+                                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
+                                    onSwipe(if (dx < 0f) 1 else -1)
+                                }
+                                finished = true
                             }
-                            finished = true
                         }
                     }
                 }
-            }) {
+        ) {
             val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
             val selectedIndex = anchor.dayOfWeek.value - 1
             val span = minOf(3, 7 - selectedIndex)
             val spacing = 4.dp
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                val cellWidth = (maxWidth - spacing * 6) / 7
+            val cellWidth = (maxWidth - spacing * 6) / 7
+            val startInset = cellWidth * selectedIndex + spacing * selectedIndex
+            val spanWidth = cellWidth * span + spacing * (span - 1)
+
+            Box(Modifier.fillMaxSize()) {
                 if (view == CalendarView.THREE_DAY) {
-                    val startInset = cellWidth * selectedIndex + spacing * selectedIndex
-                    val spanWidth = cellWidth * span + spacing * (span - 1)
                     Box(
                         Modifier.matchParentSize()
                             .padding(start = startInset, end = maxWidth - startInset - spanWidth)
@@ -779,8 +783,9 @@ private fun Header(
                     )
                 }
                 Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing)
+                    Modifier.fillMaxWidth().align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     (0..6).forEach { index ->
                         val date = weekStart.plusDays(index.toLong())
@@ -794,9 +799,9 @@ private fun Header(
                                         Accent.copy(alpha = 0.17f)
                                     else Color.Transparent
                                 )
-                                .clickable { onDateJump(date) }
-                                .padding(vertical = 5.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .clickable { onDateJump(date) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 date.dayOfWeek.name.take(1),
@@ -805,7 +810,7 @@ private fun Header(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Box(
-                                Modifier.size(35.dp).clip(CircleShape)
+                                Modifier.size(34.dp).clip(CircleShape)
                                     .background(if (selected) Accent else Color.Transparent),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -819,15 +824,8 @@ private fun Header(
                         }
                     }
                 }
-                if (view == CalendarView.THREE_DAY && selectedIndex == 6) {
-                    Text(
-                        "→",
-                        color = TextMuted.copy(alpha = 0.65f),
-                        fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)
-                    )
-                }
             }
+        }
         }
     }
     if (nameDialogOpen) {
