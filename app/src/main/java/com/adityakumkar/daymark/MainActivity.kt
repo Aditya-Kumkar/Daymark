@@ -269,10 +269,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
     )) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)) {
-                Header(anchor, calendarView, userName, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onSwipe = { direction -> anchor = anchor.plusDays(direction.toLong()) }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { isTasksMode = true }, onExamDates = { showExamDates = true })
-                if (!isTasksMode && calendarView != CalendarView.MONTH) {
-                    ExamCountdown(examDates, Modifier.padding(bottom = 8.dp))
-                }
+                Header(anchor, calendarView, userName, examDates, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onSwipe = { direction -> anchor = anchor.plusDays(direction.toLong()) }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { isTasksMode = true }, onExamDates = { showExamDates = true })
                 AnimatedContent(
                     targetState = isTasksMode,
                     transitionSpec = {
@@ -495,30 +492,16 @@ private fun ViewSwitcher(selected: CalendarView, onSelect: (CalendarView) -> Uni
 }
 
 @Composable
-private fun ExamCountdown(exams: List<ExamDate>, modifier: Modifier = Modifier) {
-    val next = exams.filter { !it.date.isBefore(LocalDate.now()) }.minByOrNull { it.date }
-    if (next == null) return
+private fun ExamCountdownChip(exams: List<ExamDate>, onClick: () -> Unit) {
+    val next = exams.filter { !it.date.isBefore(LocalDate.now()) }.minByOrNull { it.date } ?: return
     val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), next.date)
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = Color(0xFF241912).copy(alpha = 0.96f),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF56301F))
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("NEXT EXAM", color = NowColor, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.1.sp)
-                Text(next.name, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(next.date.format(DateTimeFormatter.ofPattern("EEE, d MMM")),
-                    color = TextMuted, fontSize = 10.sp)
-            }
-            Text(
-                when (days) { 0L -> "TODAY"; 1L -> "1 DAY"; else -> "$days DAYS" },
-                color = Accent, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.SansSerif
-            )
+    Surface(onClick = onClick, color = Color(0xFF2A1B13), shape = RoundedCornerShape(50),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF603820))) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("⌛", fontSize = 11.sp)
+            Text("${next.name} · ${if (days == 0L) "TODAY" else "${days}d"}",
+                color = NowColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -645,6 +628,7 @@ private fun Header(
     anchor: LocalDate,
     view: CalendarView,
     userName: String,
+    examDates: List<ExamDate>,
     onUserNameChange: (String) -> Unit,
     onDateJump: (LocalDate) -> Unit,
     onSwipe: (Int) -> Unit,
@@ -672,6 +656,7 @@ private fun Header(
                     Text("Today", color = Accent, fontSize = 12.sp)
                 }
             }
+            ExamCountdownChip(examDates, onExamDates)
             Box {
                 IconButton(onClick = { settingsExpanded = true }, modifier = Modifier.size(38.dp)) {
                     Icon(Icons.Default.Settings, contentDescription = "Settings and import", tint = TextMuted,
