@@ -772,12 +772,13 @@ private fun Header(
             val cellWidth = (maxWidth - spacing * 6) / 7
             val startInset = cellWidth * selectedIndex + spacing * selectedIndex
             val spanWidth = cellWidth * span + spacing * (span - 1)
+            val endInset = maxWidth - startInset - spanWidth
 
             Box(Modifier.fillMaxSize()) {
                 if (view == CalendarView.THREE_DAY) {
                     Box(
                         Modifier.matchParentSize()
-                            .padding(start = startInset, end = maxWidth - startInset - spanWidth)
+                            .padding(start = startInset, end = endInset)
                             .clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFF302018))
                     )
