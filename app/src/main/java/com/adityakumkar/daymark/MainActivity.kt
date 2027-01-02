@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.filled.Check
@@ -1697,6 +1698,54 @@ private fun TaskListScreen(
     }
 }
 
+@Composable
+private fun ClassmatesSection(people: List<Classmate>, onChange: (List<Classmate>) -> Unit) {
+    val context = LocalContext.current
+    var showAdd by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("CLASSMATES", color = NowColor, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { showAdd = true }) { Text("+ Add classmate", color = Accent, fontSize = 12.sp) }
+        }
+        if (people.isEmpty()) Text("No classmates added yet", color = TextMuted, fontSize = 12.sp)
+        people.forEach { person ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ink.copy(alpha = 0.62f)).padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(person.name, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (person.note.isNotBlank()) Text(person.note, color = TextMuted, fontSize = 10.sp)
+                    Text(person.phone, color = TextMuted, fontSize = 10.sp)
+                }
+                IconButton(onClick = {
+                    val clean = person.phone.trim().replace(Regex("[^+0-9]"), "")
+                    if (clean.isNotBlank()) runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))) }
+                }) { Icon(Icons.Default.Call, contentDescription = "Dial ${person.name}", tint = TextMuted) }
+                IconButton(onClick = {
+                    var digits = person.phone.filter { it.isDigit() }
+                    if (digits.length == 10) digits = "91" + digits
+                    if (digits.isNotBlank()) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits"))) }
+                }) { Text("W", color = Color(0xFF8DBB83), fontWeight = FontWeight.Bold) }
+                IconButton(onClick = { onChange(people.filterNot { it.id == person.id }) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Remove ${person.name}", tint = TextMuted) }
+            }
+        }
+    }
+    if (showAdd) ClassmateDialog(onDismiss = { showAdd = false }, onSave = { onChange(people + it); showAdd = false })
+}
+
+@Composable
+private fun ClassmateDialog(onDismiss: () -> Unit, onSave: (Classmate) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Accent, unfocusedBorderColor = Color(0xFF594333), focusedTextColor = TextMain, unfocusedTextColor = TextMain, focusedLabelColor = Accent, unfocusedLabelColor = TextMuted)
+    AlertDialog(onDismissRequest = onDismiss, containerColor = Panel, title = { Text("Add classmate", color = TextMain, fontFamily = FontFamily.Serif) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, colors = colors)
+            OutlinedTextField(phone, { phone = it }, label = { Text("Phone number") }, singleLine = true, colors = colors)
+            OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true, colors = colors)
+        } },
+        confirmButton = { TextButton(onClick = { if (name.isNotBlank() && phone.any { it.isDigit() }) onSave(Classmate(java.util.UUID.randomUUID().toString(), name.trim(), phone.trim(), note.trim())) }) { Text("Add", color = Accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) } })
+}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EventEditor(
