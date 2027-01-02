@@ -704,7 +704,7 @@ private fun Header(
                     Text("Today", color = Accent, fontSize = 12.sp)
                 }
             }
-            Box(Modifier.padding(start = 2.dp, end = 1.dp)) { ExamCountdownChip(examDates, onExamDates) }
+            Box(Modifier.padding(start = 0.dp, end = 1.dp)) { ExamCountdownChip(examDates, onExamDates) }
             Box {
                 IconButton(onClick = { settingsExpanded = true }, modifier = Modifier.size(38.dp)) {
                     Icon(Icons.Default.Settings, contentDescription = "Settings and import", tint = TextMuted,
@@ -744,14 +744,17 @@ private fun Header(
             .pointerInput(anchor) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    var dx = 0f; var dy = 0f; var finished = false
+                    var dx = 0f
+                    var dy = 0f
+                    var finished = false
                     while (!finished) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         dx = change.position.x - down.position.x
                         dy = change.position.y - down.position.y
                         if (!change.pressed) {
-                            if (kotlin.math.abs(dx) > size.width * 0.18f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
+                            if (kotlin.math.abs(dx) > size.width * 0.18f &&
+                                kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
                                 onSwipe(if (dx < 0f) 1 else -1)
                             }
                             finished = true
@@ -759,52 +762,67 @@ private fun Header(
                     }
                 }
             }) {
+            val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
+            val selectedIndex = anchor.dayOfWeek.value - 1
+            val span = minOf(3, 7 - selectedIndex)
             val cellWidth = (maxWidth - 24.dp) / 7
             if (view == CalendarView.THREE_DAY) {
                 Box(
-                    Modifier.offset(x = (cellWidth + 4.dp) * 2)
-                        .width(cellWidth * 3 + 8.dp)
-                        .height(56.dp)
+                    Modifier.offset(x = (cellWidth + 4.dp) * selectedIndex)
+                        .width(cellWidth * span + 4.dp * (span - 1))
+                        .height(64.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color(0xFF302018))
                 )
             }
-            AnimatedContent(
-                targetState = anchor,
-                transitionSpec = {
-                    fadeIn(tween(150)) togetherWith fadeOut(tween(150))
-                },
-                label = "rolling-week-strip"
-            ) { selectedDate ->
-                val firstDate = selectedDate.minusDays(2)
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    (0..6).forEach { index ->
-                        val date = firstDate.plusDays(index.toLong())
-                        val selected = index == 2
-                        val today = date == LocalDate.now()
-                        Column(
-                            Modifier.weight(1f)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (view != CalendarView.THREE_DAY && selected) Accent.copy(alpha = 0.17f) else Color.Transparent)
-                                .clickable { onDateJump(date) }
-                                .padding(vertical = 5.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(date.dayOfWeek.name.take(1),
-                                color = if (selected || today) Accent else TextMuted,
-                                fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Box(Modifier.size(28.dp).clip(CircleShape)
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                (0..6).forEach { index ->
+                    val date = weekStart.plusDays(index.toLong())
+                    val selected = date == anchor
+                    val today = date == LocalDate.now()
+                    Column(
+                        Modifier.weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(
+                                if (view != CalendarView.THREE_DAY && selected)
+                                    Accent.copy(alpha = 0.17f)
+                                else Color.Transparent
+                            )
+                            .clickable { onDateJump(date) }
+                            .padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            date.dayOfWeek.name.take(1),
+                            color = if (selected || today) Accent else TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape)
                                 .background(if (selected) Accent else Color.Transparent),
-                                contentAlignment = Alignment.Center) {
-                                Text(date.dayOfMonth.toString(),
-                                    color = if (selected) Ink else TextMain,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (selected || today) FontWeight.Bold else FontWeight.Medium)
-                            }
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                date.dayOfMonth.toString(),
+                                color = if (selected) Ink else TextMain,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected || today) FontWeight.Bold else FontWeight.Medium
+                            )
                         }
                     }
                 }
+            }
+            if (view == CalendarView.THREE_DAY && selectedIndex == 6) {
+                Text(
+                    "→",
+                    color = TextMuted.copy(alpha = 0.65f),
+                    fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)
+                )
             }
         }
     }
