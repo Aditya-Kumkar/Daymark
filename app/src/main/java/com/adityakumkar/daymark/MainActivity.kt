@@ -316,7 +316,7 @@ private fun DaymarkApp(preferences: android.content.SharedPreferences) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp)) {
                 Header(anchor, calendarView, userName, examDates, onUserNameChange = { userName = it; preferences.edit().putString("userName", it).apply() }, onDateJump = { anchor = it }, onSwipe = { direction -> anchor = anchor.plusDays(direction.toLong()) }, onToday = { anchor = LocalDate.now() }, onImport = { showImport = true }, onCopySaturday = { showCopySaturday = true }, onTasks = { isTasksMode = true }, onExamDates = { showExamDates = true })
-                if (!isTasksMode) Spacer(Modifier.height(12.dp))
+                if (!isTasksMode) Spacer(Modifier.height(10.dp))
                 AnimatedContent(
                     targetState = isTasksMode,
                     transitionSpec = {
@@ -742,7 +742,7 @@ private fun Header(
             }
         }
         BoxWithConstraints(
-            Modifier.fillMaxWidth().height(72.dp)
+            Modifier.fillMaxWidth().height(76.dp)
                 .pointerInput(anchor) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -767,25 +767,22 @@ private fun Header(
         ) {
             val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
             val selectedIndex = anchor.dayOfWeek.value - 1
-            val span = minOf(3, 7 - selectedIndex)
-            val spacing = 4.dp
-            val cellWidth = (maxWidth - spacing * 6) / 7
-            val startInset = cellWidth * selectedIndex + spacing * selectedIndex
-            val spanWidth = cellWidth * span + spacing * (span - 1)
+            val span = if (view == CalendarView.THREE_DAY) minOf(3, 7 - selectedIndex) else 1
+            val cellWidth = maxWidth / 7
+            val startInset = cellWidth * selectedIndex
+            val spanWidth = cellWidth * span
             val endInset = maxWidth - startInset - spanWidth
 
             Box(Modifier.fillMaxSize()) {
-                if (view == CalendarView.THREE_DAY) {
-                    Box(
-                        Modifier.matchParentSize()
-                            .padding(start = startInset, end = endInset)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF302018))
-                    )
-                }
+                Box(
+                    Modifier.matchParentSize()
+                        .padding(start = startInset, end = endInset)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF302018))
+                )
                 Row(
-                    Modifier.fillMaxWidth().align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     (0..6).forEach { index ->
@@ -793,16 +790,12 @@ private fun Header(
                         val selected = date == anchor
                         val today = date == LocalDate.now()
                         Column(
-                            Modifier.weight(1f)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(
-                                    if (view != CalendarView.THREE_DAY && selected)
-                                        Accent.copy(alpha = 0.17f)
-                                    else Color.Transparent
-                                )
-                                .clickable { onDateJump(date) },
+                            Modifier.weight(1f).fillMaxHeight()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onDateJump(date) }
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            verticalArrangement = Arrangement.SpaceEvenly
                         ) {
                             Text(
                                 date.dayOfWeek.name.take(1),
