@@ -1939,7 +1939,7 @@ private fun EventEditor(
                     }
                 }
             }
-            if (initial?.source == EventSource.VTOP_SUBJECT) ClassmatesSection(classmates, onClassmatesChange)
+            if (initial?.source == EventSource.VTOP_SUBJECT) ClassmatesSection(classmates, onClassmatesChange, editable = true)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
