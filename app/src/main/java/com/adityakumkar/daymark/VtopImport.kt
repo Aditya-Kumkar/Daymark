@@ -188,7 +188,8 @@ private fun parseVtopClipboard(raw: String): List<CalendarEvent> {
                         serialNumber = course.serial, classGroup = course.group, courseCode = course.code,
                         credits = course.credits, category = course.category, courseOption = course.option,
                         classId = course.classId, faculty = course.faculty, registeredAt = course.registered,
-                        attendance = course.attendance, statusRef = course.status
+                        attendance = course.attendance, statusRef = course.status,
+                        source = EventSource.VTOP_SUBJECT
                     )
                 }
             }
